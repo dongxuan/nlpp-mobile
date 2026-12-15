@@ -188,7 +188,7 @@ namespace LovePlus.Demo
             var canvas = parent.GetComponentInParent<Canvas>();
             if (canvas == null || canvas.renderMode == RenderMode.WorldSpace) return Vector2.zero;
             var scale = Mathf.Max(.001f, canvas.scaleFactor);
-            return new Vector2(right ? Screen.safeArea.xMax - Screen.width : Screen.safeArea.xMin,
+            return new Vector2(right ? LovePlusSafeArea.ContentSafeArea.xMax - Screen.width : LovePlusSafeArea.ContentSafeArea.xMin,
                 0f) / scale;
         }
 

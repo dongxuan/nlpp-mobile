@@ -106,7 +106,7 @@ namespace LovePlus.Demo
         private bool IsStoryPhotographyInputAvailable() =>
             !loverRenewalPaused && screenPresentation != null && !screenPresentation.IsFading &&
             screenPresentation.OverlayAlpha <= 0f && screenPresentation.AllowsStoryCamera &&
-            (canvas == null || canvas.GetComponent<LovePlusScreenTransition>()?.IsRunning != true);
+            LovePlusScreenTransition.ExistingForCanvas(canvas)?.IsRunning != true;
 
         private bool CanUseStoryShutter() => storyPhotographyCapture == null && storyPhotographyCanvas != null && storyPhotographyCanvas.blocksRaycasts &&
             IsStoryPhotographyInputAvailable();

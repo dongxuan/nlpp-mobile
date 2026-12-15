@@ -238,7 +238,7 @@ namespace LovePlus.Demo
             // Corner buttons can share the height of the centered portrait cutout.
             // Keep the inset on displays whose cutout reaches either button.
             var scale = canvas.scaleFactor;
-            var safe = Screen.safeArea;
+            var safe = LovePlusSafeArea.ContentSafeArea;
             var topInset = (Screen.height - safe.yMax) / scale;
             if (safe == storyPhotographyHeaderSafeArea && topInset == storyPhotographyHeaderInset) return;
             storyPhotographyHeaderSafeArea = safe;

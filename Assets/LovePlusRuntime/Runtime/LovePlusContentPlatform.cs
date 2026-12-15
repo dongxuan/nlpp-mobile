@@ -5,7 +5,9 @@ namespace LovePlus.Content
     /// <summary>Compile-time target is safe to read on importer worker threads.</summary>
     public static class LovePlusContentPlatform
     {
-#if UNITY_IOS
+#if UNITY_OPENHARMONY
+        public const string CurrentTarget = "OpenHarmony";
+#elif UNITY_IOS
         public const string CurrentTarget = "iOS";
 #else
         public const string CurrentTarget = "Android";
@@ -16,7 +18,7 @@ namespace LovePlus.Content
             if (index?.schema != "loveplus-unity-index-v1" ||
                 index.bundles == null || index.assets == null)
                 throw new InvalidDataException("Unity resource index is missing or incompatible.");
-            if ((target != "Android" && target != "iOS") || index.target != target)
+            if ((target != "Android" && target != "iOS" && target != "OpenHarmony") || index.target != target)
                 throw new InvalidDataException($"资源包平台不匹配：需要 {target}，所选资源包为 {index.target}。");
         }
     }

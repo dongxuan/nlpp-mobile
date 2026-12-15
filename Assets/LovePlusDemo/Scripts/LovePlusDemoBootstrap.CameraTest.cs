@@ -389,8 +389,13 @@ namespace LovePlus.Demo
                 myroomHitRegions = new byte[width * height];
             }
             var rect = myroomHitArea.rectTransform;
-            rect.anchorMin = new Vector2(viewport.xMin / Screen.width, viewport.yMin / Screen.height);
-            rect.anchorMax = new Vector2(viewport.xMax / Screen.width, viewport.yMax / Screen.height);
+            // The parent is the portrait canvas, so physical screen anchors
+            // would apply the fold offset twice.
+            var parent = (RectTransform)rect.parent;
+            RectTransformUtility.ScreenPointToLocalPointInRectangle(parent, viewport.min, null, out var min);
+            RectTransformUtility.ScreenPointToLocalPointInRectangle(parent, viewport.max, null, out var max);
+            rect.anchorMin = Rect.PointToNormalized(parent.rect, min);
+            rect.anchorMax = Rect.PointToNormalized(parent.rect, max);
             rect.offsetMin = rect.offsetMax = Vector2.zero;
             // Resolve every enabled shape first: a nearer non-scoring shape
             // still blocks the farther scoring one exactly as live input does.

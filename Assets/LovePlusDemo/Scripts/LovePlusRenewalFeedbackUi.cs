@@ -699,7 +699,7 @@ namespace LovePlus.Demo
 
         private void FitNativeTransition()
         {
-            var viewport = (RectTransform)GetComponentInParent<Canvas>().rootCanvas.transform;
+            var viewport = (RectTransform)LovePlusSafeArea.ContentCanvasFor(transform).transform;
             kissFlash.anchoredPosition = transform.InverseTransformPoint(viewport.TransformPoint(viewport.rect.center));
             var authored = rightTransition.sizeDelta;
             kissFlash.localScale = new Vector3(viewport.rect.height / authored.x, viewport.rect.width / authored.y, 1);
@@ -1014,7 +1014,7 @@ namespace LovePlus.Demo
 
         private void FitRomanticBubbles()
         {
-            var viewport = (RectTransform)GetComponentInParent<Canvas>().rootCanvas.transform;
+            var viewport = (RectTransform)LovePlusSafeArea.ContentCanvasFor(transform).transform;
             bubbles.anchoredPosition = transform.InverseTransformPoint(viewport.TransformPoint(viewport.rect.center));
             var scale = viewport.rect.width / bubbles.sizeDelta.x;
             bubbles.localScale = Vector3.one * scale;

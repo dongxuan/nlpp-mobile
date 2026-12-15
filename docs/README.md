@@ -20,6 +20,8 @@
 | [开发者指南](guide/developer-guide.md) | macOS / Windows 环境配置、资源准备、Release 编译签名、游戏内调试模式与 PR 规范 |
 | [`tools/` 工具与脚本说明](guide/tools-reference.md) | `tools/` 目录下全部构建、解包、解析、审计与预览工具脚本索引 |
 | [Redraw Studio 高清重绘指南](guide/redraw-studio-guide.md) | 本地高清重绘工作台（AI 辅助 / 手绘导入、网页审阅、规格校验与 `extra.lpk` 打包）使用说明 |
+| [HarmonyOS 开发与折叠屏验证](guide/openharmony.md) | OpenHarmony ARM64 插件、工程导出、Mate X7 折叠屏检查清单 |
+| [HarmonyOS 0.1.0 PR 说明](guide/openharmony-pr.md) | 变更范围、验证结果与待复测场景 |
 | [公共 UI 组件库](guide/ui-components.md) | 可复用按钮、弹窗、菜单行与窗口样式规范（新建或修改游戏 UI 必读） |
 
 ---

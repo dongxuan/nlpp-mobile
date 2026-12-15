@@ -26,6 +26,11 @@ namespace LovePlus.Demo
         public TransitionPhase Phase { get; private set; }
         public bool IsSleepTransition { get; private set; }
 
+        // Full-screen fades belong to the device root, including its margins.
+        // A non-creating lookup must observe the same cover as ForCanvas.
+        internal static LovePlusScreenTransition ExistingForCanvas(Canvas canvas) =>
+            canvas != null ? canvas.rootCanvas.GetComponent<LovePlusScreenTransition>() : null;
+
         public static LovePlusScreenTransition ForCanvas(Canvas canvas)
         {
             if (canvas == null) throw new ArgumentNullException(nameof(canvas));

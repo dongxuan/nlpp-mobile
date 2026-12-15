@@ -139,8 +139,7 @@ namespace LovePlus.Demo
             // The room owns the menus and HUD. Its shared backdrop is a sibling.
             // The presentation only runs for a visible room in Play Mode.
             if (!Application.isPlaying || room?.activeInHierarchy != true) { sleep(); return; }
-            roomSleepTransition = canvas.GetComponent<LovePlusScreenTransition>() ??
-                canvas.gameObject.AddComponent<LovePlusScreenTransition>();
+            roomSleepTransition = LovePlusScreenTransition.ForCanvas(canvas);
             if (roomSleepTransition.IsRunning) return;
             var owner = persistentSession;
             var story = storyModeSession;

@@ -84,7 +84,7 @@ namespace LovePlus.Demo
                 (long)(Time.realtimeSinceStartupAsDouble * 1000), ordinaryPreviousReaction,
                 isDate ? renewalDateOwner : null);
             ordinaryEyesSelected = false;
-            if (ordinaryDialogueInput == null) ordinaryDialogueInput = gameObject.AddComponent<UnityRenewalSkinshipInput>();
+            if (ordinaryDialogueInput == null) ordinaryDialogueInput = CreateInteractionInput();
             ordinaryDialogueInput.Begin(position =>
             {
                 if (!OrdinaryDialogueEligible) return 0;

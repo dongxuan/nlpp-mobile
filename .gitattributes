@@ -1,0 +1,2 @@
+# Resource packs verify the raw bytes of the bundled JSON contracts.
+unity-assets/bootstrap/**/*.json text eol=lf

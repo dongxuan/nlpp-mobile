@@ -36,6 +36,7 @@ namespace LovePlus.Scenario
         private uint lastStatus = 6; // ScriptProcess construction/reset sentinel.
         private uint iconSelector;
 
+        public Predicate<Vector2> AcceptsPointer { get; set; }
         public event Action<uint> TouchIconChanged;
         public event Action<uint> TouchWaitCompleted;
         public event Action<Vector2> PointerAccepted;
@@ -173,7 +174,7 @@ namespace LovePlus.Scenario
 
         private void AcceptPointerBegan(Vector2 position)
         {
-            if (waits.Count == 0 || blocked?.Invoke() == true) return;
+            if (waits.Count == 0 || blocked?.Invoke() == true || AcceptsPointer?.Invoke(position) == false) return;
             foreach (var wait in waits.Values)
             {
                 if (wait.Unregistered || wait.Status != 0 || wait.HasPointer) continue;

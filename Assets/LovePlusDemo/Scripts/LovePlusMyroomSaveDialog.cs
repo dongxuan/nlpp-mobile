@@ -76,10 +76,8 @@ namespace LovePlus.Demo
             hostActiveStates = new bool[hostObjects.Length];
 
             pageOwner = parent;
-            var canvas = parent.GetComponentInParent<Canvas>();
-            // Room headers live outside individual page containers. The modal
-            // hit surface and shade must cover those headers and the safe area.
-            root = CreateRectObject("Myroom Save Dialog", canvas != null ? canvas.rootCanvas.transform : parent);
+            var hostCanvas = LovePlusSafeArea.ContentCanvasFor(parent);
+            root = CreateRectObject("Myroom Save Dialog", hostCanvas != null ? hostCanvas.transform : parent);
             Stretch((RectTransform)root.transform);
             var blocker = root.AddComponent<Image>();
             blocker.color = Color.clear;

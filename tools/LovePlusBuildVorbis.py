@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Build pinned libogg/libvorbis for macOS, Android ARM64 or iPhone ARM64.
+"""Build pinned libogg/libvorbis for macOS, Android, OpenHarmony, iOS or Windows.
 
 Only this developer build step fetches upstream source archives; players are offline.
 Generated plugins are ignored, while their Unity import metadata is versioned.
 """
 import argparse
 import hashlib
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -19,14 +20,36 @@ SOURCES = (
 )
 
 
+def ohos_config(native):
+    """Use the target SDK's own tools, including Ninja on Windows."""
+    native = native.resolve()
+    toolchain = native/'build/cmake/ohos.toolchain.cmake'
+    suffix = '.exe' if os.name == 'nt' else ''
+    tools = native/'build-tools/cmake/bin'
+    cmake, ninja = tools/('cmake' + suffix), tools/('ninja' + suffix)
+    for path in (toolchain, cmake, ninja):
+        if not path.is_file():
+            raise FileNotFoundError(f'Missing {path}. Set --ohos-native to the SDK native directory.')
+    return str(cmake), ['-G', 'Ninja', '-DCMAKE_MAKE_PROGRAM=' + ninja.as_posix(),
+                        '-DCMAKE_TOOLCHAIN_FILE=' + toolchain.as_posix(),
+                        '-DOHOS_ARCH=arm64-v8a', '-DOHOS_PLATFORM=OHOS']
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--platform', action='append', choices=('macos', 'android', 'ios', 'windows'),
+    parser.add_argument('--platform', action='append', choices=('macos', 'android', 'ios', 'windows', 'openharmony'),
                         help='Repeat to select platforms; defaults to macos and android')
     parser.add_argument('--ndk', type=Path, default=Path('/Applications/Unity/Hub/Editor/2022.3.62f3c1/PlaybackEngines/AndroidPlayer/NDK'))
     parser.add_argument('--cmake', default=shutil.which('cmake') or 'cmake',
                         help='Path to cmake executable')
+    parser.add_argument('--ohos-native', type=Path, default=os.environ.get('OHOS_NDK_HOME'),
+                        help='OpenHarmony SDK native directory (default: OHOS_NDK_HOME)')
     args = parser.parse_args()
+    platforms = args.platform or ('macos', 'android')
+    if 'openharmony' in platforms:
+        if not args.ohos_native:
+            parser.error('Set --ohos-native or OHOS_NDK_HOME to the OpenHarmony SDK native directory')
+        ohos_cmake, ohos_args = ohos_config(args.ohos_native)
     sources = ROOT/'Builds/audio-native/sources'
     sources.mkdir(parents=True, exist_ok=True)
     for name, category, digest in SOURCES:
@@ -45,16 +68,19 @@ def main():
                 if member.name.startswith('/') or '..' in Path(member.name).parts or member.issym() or member.islnk():
                     raise ValueError('Unsafe upstream archive path')
             stream.extractall(sources)
-    platforms = args.platform or ('macos', 'android')
     for platform in dict.fromkeys(platforms):
         build = ROOT/'Builds/audio-native'/platform
-        command = [args.cmake, '-S', str(ROOT/'runtime/audio'), '-B', str(build),
+        cmake = ohos_cmake if platform == 'openharmony' else args.cmake
+        command = [cmake, '-S', str(ROOT/'runtime/audio'), '-B', str(build),
                    '-DCODEC_SOURCES='+str(sources), '-DCMAKE_BUILD_TYPE=Release',
                    '-DCMAKE_POLICY_VERSION_MINIMUM=3.5']
         if platform == 'android':
             command += ['-DCMAKE_TOOLCHAIN_FILE='+str(args.ndk/'build/cmake/android.toolchain.cmake'),
                         '-DANDROID_ABI=arm64-v8a', '-DANDROID_PLATFORM=android-26']
             target = ROOT/'Assets/Plugins/Android/arm64-v8a/libloveplus_vorbis.so'
+        elif platform == 'openharmony':
+            command += ohos_args
+            target = ROOT/'Assets/Plugins/OpenHarmony/arm64-v8a/libloveplus_vorbis.so'
         elif platform == 'ios':
             command += ['-DCMAKE_SYSTEM_NAME=iOS', '-DCMAKE_OSX_SYSROOT=iphoneos',
                         '-DCMAKE_OSX_ARCHITECTURES=arm64', '-DCMAKE_OSX_DEPLOYMENT_TARGET=13.0']
@@ -66,7 +92,7 @@ def main():
             command += ['-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64', '-DCMAKE_OSX_DEPLOYMENT_TARGET=10.15']
             target = ROOT/'Assets/Plugins/macOS/libloveplus_vorbis.dylib'
         subprocess.run(command, check=True)
-        build_cmd = [args.cmake, '--build', str(build), '--target', 'loveplus_vorbis', '-j', '8']
+        build_cmd = [cmake, '--build', str(build), '--target', 'loveplus_vorbis', '-j', '8']
         if platform == 'windows':
             build_cmd += ['--config', 'Release']
         subprocess.run(build_cmd, check=True)
@@ -86,8 +112,8 @@ def main():
             shutil.copy2(built, target)
         else:
             shutil.copy2(build/target.name, target)
-    notices = '\n\n'.join(name+'\n'+(sources/name/'COPYING').read_text() for name, _, _ in SOURCES)
-    (ROOT/'runtime/audio/THIRD_PARTY_NOTICES.txt').write_text(notices)
+    notices = '\n\n'.join(name+'\n'+(sources/name/'COPYING').read_text(encoding='utf-8') for name, _, _ in SOURCES)
+    (ROOT/'runtime/audio/THIRD_PARTY_NOTICES.txt').write_text(notices, encoding='utf-8')
     print('Built Vorbis plugins: ' + ', '.join(platforms))
 
 

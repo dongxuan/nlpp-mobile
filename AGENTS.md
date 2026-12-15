@@ -8,6 +8,7 @@
 
 - **目标**：3DS《New Love Plus+》的 Unity 移动端开源重实现。
 - **平台**：主平台为 **Android 竖屏（ARM64 / IL2CPP）**；**iOS** 共用游戏逻辑，通过独立平台桥接与资源分包适配（支持范围以 [`docs/guide/developer-guide.md`](docs/guide/developer-guide.md) 为准）。
+- **HarmonyOS（实验性）**：团结引擎 OpenHarmony 目标使用独立的 ARM64 插件、ArkTS 桥接与折叠布局。构建及真机检查见[鸿蒙开发指南](docs/guide/openharmony.md)。
 - **Unity 版本**：以 [`ProjectSettings/ProjectVersion.txt`](ProjectSettings/ProjectVersion.txt) 为准（当前为 `2022.3.62f3c1`）。
 - **历史命名提示**：`LovePlusDemo`、`StoryMode` 等目录名沿用自早期原型，实际承载完整的朋友模式、恋人模式、回想模式、日程、邮件、约会、互动、图库与地图逻辑；检索功能时请按符号名（`LovePlusFriend*`、`LovePlusLover*`、`LovePlusSchedule*` 等）定位，勿按目录名臆测。
 
@@ -55,7 +56,7 @@
   3. 统一子目录约定，禁止在 `Builds/` 根目录随意平铺大量带日期的临时目录：
      - `Builds/compiled/<platform>/`：Unity 编译生成的 AssetBundles 与 `unity-index.json`
      - `Builds/audio-native/`：原生 Vorbis 音频插件编译缓存
-     - `Builds/Release/`、`Builds/iOS/`、`Builds/PlayerDist/`：各平台构建交付产物
+     - `Builds/Release/`、`Builds/iOS/`、`Builds/OpenHarmony/`、`Builds/PlayerDist/`：各平台构建交付产物
      - `Builds/tmp/`：临时日志、测试截图与调试输出（优先使用系统 `/tmp`，写入 `Builds/tmp/` 的调试产物任务结束后应及时清理）
 
 ---

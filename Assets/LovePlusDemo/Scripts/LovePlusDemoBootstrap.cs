@@ -751,7 +751,7 @@ namespace LovePlus.Demo
             Invoke(nameof(ConfirmGraphicsStartup), 3f);
 #endif
             EnableStartupTiming();
-#if (UNITY_ANDROID || UNITY_IOS || UNITY_STANDALONE_WIN) && !UNITY_EDITOR
+#if (UNITY_ANDROID || UNITY_IOS || UNITY_OPENHARMONY || UNITY_STANDALONE_WIN) && !UNITY_EDITOR
             CreateCanvas();
             startupSequence = gameObject.AddComponent<LovePlusStartupSequenceController>();
             startupSequence.Initialize(canvas.transform);
@@ -1509,7 +1509,7 @@ namespace LovePlus.Demo
             {
                 if (Screen.width != lastRoomBackdropScreenWidth ||
                     Screen.height != lastRoomBackdropScreenHeight ||
-                    Screen.safeArea != lastRoomBackdropSafeArea)
+                    LovePlusSafeArea.LayoutBounds != lastRoomBackdropSafeArea)
                 {
                     ResizeRoomBackdrops();
                 }
@@ -2713,7 +2713,7 @@ namespace LovePlus.Demo
             }
 
             var dialogueActive = dialogueRoot != null && dialogueRoot.activeInHierarchy;
-            var safeArea = Screen.safeArea;
+            var safeArea = LovePlusSafeArea.LayoutBounds;
             if (Screen.width == lastScenarioViewportWidth &&
                 Screen.height == lastScenarioViewportHeight &&
                 safeArea == lastScenarioViewportSafeArea &&
@@ -2727,10 +2727,14 @@ namespace LovePlus.Demo
             lastScenarioViewportSafeArea = safeArea;
             lastScenarioViewportDialogueActive = dialogueActive;
 
+#if UNITY_OPENHARMONY && !UNITY_EDITOR
+            backgroundPresentation.SetViewport(safeArea);
+#else
             backgroundPresentation.SetViewport(ResolveScenarioContentViewport(
                 Screen.width,
                 Screen.height,
                 dialogueActive));
+#endif
         }
 
         public static Rect ResolveScenarioContentViewport(
@@ -9916,6 +9920,9 @@ namespace LovePlus.Demo
             scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
             scaler.matchWidthOrHeight = 0f;
 
+#if UNITY_OPENHARMONY && !UNITY_EDITOR
+            canvas = canvasObject.AddComponent<LovePlusHarmonyDisplay>().Initialize(scaler, Paper);
+#endif
             fullBleedBackdrop = CreateRectObject("Full Bleed Backdrop", canvas.transform);
             Stretch((RectTransform)fullBleedBackdrop.transform);
             var backdropImage = fullBleedBackdrop.AddComponent<Image>();
@@ -12539,9 +12546,7 @@ namespace LovePlus.Demo
             roomMenuTransition.Play(() =>
             {
                 onComplete?.Invoke();
-                var screenTransitionRunning = canvas != null &&
-                    canvas.TryGetComponent<LovePlusScreenTransition>(out var screenTransition) &&
-                    screenTransition.IsRunning;
+                var screenTransitionRunning = LovePlusScreenTransition.ExistingForCanvas(canvas)?.IsRunning == true;
                 if (loverTravelTransitioning || lplusEntering || screenTransitionRunning)
                 {
                     return;
@@ -13096,7 +13101,7 @@ namespace LovePlus.Demo
         {
             lastRoomBackdropScreenWidth = Screen.width;
             lastRoomBackdropScreenHeight = Screen.height;
-            lastRoomBackdropSafeArea = Screen.safeArea;
+            lastRoomBackdropSafeArea = LovePlusSafeArea.LayoutBounds;
             roomBackdrops.RemoveAll(backdrop => backdrop.Image == null || backdrop.Rect == null);
             foreach (var backdrop in roomBackdrops)
             {

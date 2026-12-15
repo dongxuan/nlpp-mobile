@@ -356,7 +356,7 @@ namespace LovePlus.Demo
         {
             loadingRequested = false;
             EnsureStartupTextures();
-#if (UNITY_ANDROID || UNITY_IOS || UNITY_STANDALONE_WIN) && !UNITY_EDITOR
+#if (UNITY_ANDROID || UNITY_IOS || UNITY_OPENHARMONY || UNITY_STANDALONE_WIN) && !UNITY_EDITOR
             // Original copyright splash textures live inside rom/packs/*.lpar;
             // wait briefly for ROM mount so they render instead of skipping.
             if (konamiTexture == null && productionTexture == null &&

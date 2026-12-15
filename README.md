@@ -73,6 +73,7 @@
 | 文档 | 内容速览 |
 | --- | --- |
 | **[开发者指南](docs/guide/developer-guide.md)** | macOS / Windows 环境配置、本地资源准备、原生插件编译、资源重建与 Resource Builder 发版、Release 打包签名、调试模式与 PR 规范 |
+| **[HarmonyOS 0.1.0](docs/guide/openharmony.md)** | ARM64 客户端构建指南与 Mate X7 外屏、内屏、半折叠布局真机验证记录。需自行准备资源并签名 |
 | **[公共 UI 组件库](docs/guide/ui-components.md)** | 按钮、菜单行、编号选择框、11 种窗口面板、对话框与转场过渡规范（新建或修改 UI 必读） |
 | **[`tools/` 工具与脚本说明](docs/guide/tools-reference.md)** | 资源构建、离线同步、音频、3D 模型/动画与校验脚本全览 |
 | **[系统架构总览](docs/architecture/overview.md)** | 运行时分层、SBIN2 脚本虚拟机、资源加载与存档体系 |

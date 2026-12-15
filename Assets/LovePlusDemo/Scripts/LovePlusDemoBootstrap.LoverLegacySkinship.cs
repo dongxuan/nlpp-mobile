@@ -552,7 +552,7 @@ namespace LovePlus.Demo
                 if (input?.Active == true || demo.loverRenewalInput?.Active == true) throw new InvalidOperationException("The pointer is owned by another interaction.");
                 collision = null; collisionRoot = null;
                 ShowFeedback();
-                if (input == null) input = demo.gameObject.AddComponent<UnityRenewalSkinshipInput>();
+                if (input == null) input = demo.CreateInteractionInput();
                 input.Begin(position =>
                 {
                     var session = currentSession();
@@ -567,11 +567,23 @@ namespace LovePlus.Demo
                         collision = new LovePlusRenewalCollisionResolver(root, demo.originalCharacterCoordinateRoot,
                             girl);
                     }
+#if UNITY_OPENHARMONY && !UNITY_EDITOR
+                    if (!demo.worldCamera.pixelRect.Contains(position)) return 0;
+#endif
                     return collision.Resolve(demo.worldCamera.ScreenPointToRay(position), enabledRegion);
                 }, _ =>
                 {
                     if (demo.loverRenewalPaused) return;
-                    try { sample(input.Pressed, input.Held, input.Region, input.Position.x * 240 / Screen.width, (Screen.height - input.Position.y) * 320 / Screen.height); }
+                    try
+                    {
+#if UNITY_OPENHARMONY && !UNITY_EDITOR
+                        var point = demo.worldCamera.ScreenToViewportPoint(input.Position);
+                        sample(input.Pressed, input.Held, input.Region, point.x * 240, (1f - point.y) * 320);
+#else
+                        sample(input.Pressed, input.Held, input.Region, input.Position.x * 240 / Screen.width,
+                            (Screen.height - input.Position.y) * 320 / Screen.height);
+#endif
+                    }
                     catch (Exception error) { demo.FailLoverRenewal(error); }
                 }, () => demo.FailLoverRenewal(new OperationCanceledException("Legacy interaction pointer was cancelled.")));
             }

@@ -629,7 +629,7 @@ namespace LovePlus.Demo
             frame.sizeDelta = new Vector2(width / scale, height / scale);
             if (stage != null) stage.sizeDelta = frame.sizeDelta;
             view?.RefreshViewport();
-            var safe = Screen.safeArea;
+            var safe = LovePlusSafeArea.ContentSafeArea;
             var x = bounds.width / (scale * Mathf.Max(1, Screen.width));
             var y = bounds.height / (scale * Mathf.Max(1, Screen.height));
             safeBottom = turn ? (Screen.width - safe.xMax) * x : safe.yMin * y;
