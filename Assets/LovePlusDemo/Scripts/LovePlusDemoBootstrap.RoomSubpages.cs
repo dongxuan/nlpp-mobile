@@ -11,7 +11,6 @@ namespace LovePlus.Demo
         // changing a menu must not reload, recrop or stop the room underneath.
         private GameObject loverRoomShellRoot;
         private GameObject loverRoomPageHeader;
-        private Transform loverRoomPageSafeArea;
         private Image loverRoomPageIcon;
         private Image loverRoomPageTitle;
         private Text loverRoomPageCaption;
@@ -37,12 +36,12 @@ namespace LovePlus.Demo
             var chrome = CreateRectObject("Lover Room Safe Area", loverRoomShellRoot.transform);
             Stretch((RectTransform)chrome.transform);
             chrome.AddComponent<LovePlusSafeArea>();
-            loverRoomPageSafeArea = chrome.transform;
             loverRoomPageHeader = CreateRectObject("Room Page Header", chrome.transform);
             SetTopStretch((RectTransform)loverRoomPageHeader.transform, LovePlusMyroomHeaderLayout.Height);
             var backing = loverRoomPageHeader.AddComponent<Image>();
             backing.color = Color.white;
             backing.raycastTarget = false;
+            LovePlusMyroomHeaderLayout.ExtendAbove(loverRoomPageHeader.transform);
             var pattern = AddImage("Pattern", loverRoomPageHeader.transform,
                 "LovePlusDemo/UI/Myroom/common_BG_top240_00", Vector2.zero, new Vector2(240, LovePlusMyroomHeaderLayout.Height));
             pattern.raycastTarget = false;
@@ -70,8 +69,6 @@ namespace LovePlus.Demo
             loverRoomPageHeader.SetActive(!string.IsNullOrEmpty(title));
             if (string.IsNullOrEmpty(title)) return;
             var titleKey = title.Replace("　", "").Replace(" ", "");
-            loverRoomPageHeader.transform.SetParent(loverRoomShellRoot.transform, false);
-            SetTopStretch((RectTransform)loverRoomPageHeader.transform, LovePlusMyroomHeaderLayout.Height);
             var icon = "MYdata";
             switch (titleKey)
             {

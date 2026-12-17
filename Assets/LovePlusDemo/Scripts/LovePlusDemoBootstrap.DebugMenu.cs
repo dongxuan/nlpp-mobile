@@ -24,6 +24,8 @@ namespace LovePlus.Demo
                 realtimeTools ? StartInteractionTest : null, ShowDateTravelDebugCategories, ShowWeatherDebugMenu,
                 host == LovePlusGameSettingsHost.Title ? new[] { titleOptionsRoot } :
                     new[] { loverInventoryRoot, loverRoomPageHeader });
+            if (host == LovePlusGameSettingsHost.Title)
+                settingsOverlay?.ConfigureQuickStart(saveStore, storyModeContent, InvalidateTitleSaveSummaries);
             settingsOverlay?.ConfigureScriptBankEntry(OpenDebugScriptBank);
             settingsOverlay?.ConfigureTravelDreamEntry(ShowTravelDreamDebugMenu);
             if (host == LovePlusGameSettingsHost.Myroom && CanEditLoverDebugData)

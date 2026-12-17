@@ -215,9 +215,13 @@ namespace LovePlus.Demo
             LovePlusTitleBar.Create(parent, font, "Page Header", title);
         }
 
-        public RectTransform Header(Transform parent, string title)
+        public RectTransform Header(Transform parent, string title, bool screen = false)
         {
-            return (RectTransform)LovePlusTitleBar.Create(parent, font, "Gallery Header", title).transform;
+            // Standalone gallery transitions animate their own header position.
+            var bar = screen
+                ? LovePlusTitleBar.CreateScreen(parent, font, "Gallery Header", title)
+                : LovePlusTitleBar.Create(parent, font, "Gallery Header", title);
+            return (RectTransform)bar.transform;
         }
 
         /// <summary>Fixed-width borders and corners, regenerated at the panel's actual height.</summary>

@@ -363,7 +363,7 @@ namespace LovePlus.Demo
             if (page != null) LovePlusGalleryMenuStyle.Remove(page.gameObject);
             page = FullScreen("Data Management Page", transform);
             page.gameObject.AddComponent<Image>().color = Color.clear;
-            LovePlusTitleBar.Create(page, font, "Data Management Title Bar",
+            LovePlusTitleBar.CreateScreen(page, font, "Data Management Title Bar",
                 importPage ? "3DS 存档导入" :
                 localMode != LocalTransferMode.None ? LocalTransferTitle :
                 slotList ? "游戏数据删除" : "数据管理");

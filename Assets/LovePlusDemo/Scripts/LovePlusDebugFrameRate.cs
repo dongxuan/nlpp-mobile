@@ -20,6 +20,11 @@ namespace LovePlus.Demo
         private int displayedFps = -1;
         private int displayedSlowestMilliseconds = -1;
 
+        internal void ReserveFooter(bool visible)
+        {
+            ((RectTransform)transform).anchoredPosition = new Vector2(-4f, visible ? 34f : 3f);
+        }
+
         internal static LovePlusDebugFrameRate Attach(RectTransform safeArea, bool initiallyVisible = true)
         {
             // A separate canvas keeps text changes out of the game UI's batches.

@@ -718,7 +718,7 @@ namespace LovePlus.Demo
                 CurrentPage == Page.DreamGirls || CurrentPage == Page.DreamGrid ? "梦境的回忆" :
                 CurrentPage == Page.Home ? "图集" : CurrentPage == Page.Events ? "事件画廊" :
                 Kind == LovePlusEventGalleryKind.Memory ? "告白前的回忆" : "梦境之后";
-            return style.Header(pageRoot, title);
+            return style.Header(pageRoot, title, screen: UsesTitleHost);
         }
 
         private void BuildEntries()

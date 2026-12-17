@@ -27,7 +27,7 @@ namespace LovePlus.Demo
         {
             var page = soundPage = CreateRectObject("Sound Display Page", overlayRoot.transform);
             Stretch((RectTransform)page.transform);
-            LovePlusTitleBar.Create(page.transform, font, "Sound Display Title Bar", "声音显示");
+            LovePlusTitleBar.CreateScreen(page.transform, font, "Sound Display Title Bar", "声音显示");
             var safeArea = CreateRectObject("Sound Display Safe Area", page.transform);
             Stretch((RectTransform)safeArea.transform);
             safeArea.AddComponent<LovePlusSafeArea>();

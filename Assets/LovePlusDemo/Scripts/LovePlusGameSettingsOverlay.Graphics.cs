@@ -177,7 +177,7 @@ namespace LovePlus.Demo
         {
             categoryPage = CreateRectObject("Settings Categories", overlayRoot.transform);
             Stretch((RectTransform)categoryPage.transform);
-            LovePlusTitleBar.Create(categoryPage.transform, font, "Category Title", "选项菜单");
+            LovePlusTitleBar.CreateScreen(categoryPage.transform, font, "Category Title", "选项菜单");
             var menu = Area(categoryPage, "Category Area");
             LovePlusOptionMenuItem.Create(menu, font, "Room Sound", "声音显示", new Vector2(0, 56),
                 () => SelectCategory(soundPage), alignment: TextAnchor.MiddleCenter);
@@ -192,7 +192,7 @@ namespace LovePlus.Demo
 
             graphicsPage = CreateRectObject("Graphics Page", overlayRoot.transform);
             Stretch((RectTransform)graphicsPage.transform);
-            LovePlusTitleBar.Create(graphicsPage.transform, font, "Graphics Title", "画质设置");
+            LovePlusTitleBar.CreateScreen(graphicsPage.transform, font, "Graphics Title", "画质设置");
             var safe = Area(graphicsPage, "Graphics Safe Area");
             Back(safe, "Graphics Back");
             graphicsArea = (RectTransform)CreateRectObject("Graphics Area", safe).transform;

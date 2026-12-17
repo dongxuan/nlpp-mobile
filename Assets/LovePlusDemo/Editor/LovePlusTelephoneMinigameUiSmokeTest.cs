@@ -57,7 +57,6 @@ namespace LovePlus.Demo.Editor
                 Set("loverRoomShellRoot", shell.gameObject);
                 var header = Rect("Fixture Header", shell);
                 Set("loverRoomPageHeader", header.gameObject);
-                Set("loverRoomPageSafeArea", shell);
                 Set("loverRoomPageIcon", Rect("Header Icon", header).gameObject.AddComponent<Image>());
                 var title = Rect("Header Title", header); title.sizeDelta = new Vector2(140, 16);
                 Set("loverRoomPageTitle", title.gameObject.AddComponent<Image>());

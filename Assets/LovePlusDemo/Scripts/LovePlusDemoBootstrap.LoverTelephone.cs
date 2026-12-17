@@ -766,7 +766,7 @@ namespace LovePlus.Demo
             const int size = 5;
             var lastPage = Math.Max(0, (labels.Count - 1) / size);
             page = Math.Max(0, Math.Min(page, lastPage));
-            loverTelephoneTitleBar = LovePlusTitleBar.Create(canvas.transform, uiFont, "Extra Date Ticket Title Bar", "约会票据");
+            loverTelephoneTitleBar = LovePlusTitleBar.CreateScreen(canvas.transform, uiFont, "Extra Date Ticket Title Bar", "约会票据");
             LovePlusUiOverlayLayer.Apply(loverTelephoneTitleBar.gameObject, canvas);
             CreateSelectionRows(selectorPage, labels.Count, choice => labels[choice - 1], page, size,
                 null, "Extra Date Ticket ", choice => { if (AcceptsInput()) finish(actions[choice - 1]); },

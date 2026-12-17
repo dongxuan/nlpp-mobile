@@ -129,6 +129,7 @@ namespace LovePlus.Demo
             interactionTestStart = startInteractionTest;
             dateTravelTestStart = startDateTravelTest;
             weatherTestStart = startWeatherTest;
+            ConfigureQuickStart(null, null, null);
             ConfigureLoverDebugEntries(null, null);
             ConfigureScriptBankEntry(null);
             ConfigureTravelDreamEntry(null);
@@ -173,6 +174,7 @@ namespace LovePlus.Demo
                 scriptBankEntry,
                 cameraTestEntry,
                 interactionTestEntry,
+                quickEntry,
                 dateTravelTestEntry,
                 travelDreamTestEntry,
                 weatherTestEntry,
@@ -210,6 +212,7 @@ namespace LovePlus.Demo
             if (currentSubpage == diagnosticPage) { OpenTools(); return; }
             if (currentSubpage == optimizationPage || currentSubpage == toolsPage) { CloseSubpage(); return; }
 #endif
+            if (currentSubpage == quickPage) { BackQuick(); return; }
             if (currentSubpage == fontSettingsRoot) BackFromFontSettings();
             else if (currentSubpage == componentPreviewRoot)
             {
@@ -249,7 +252,7 @@ namespace LovePlus.Demo
             // 1. Submenu directory page using common UI components
             componentMenuHome = CreateRectObject("Component Preview Submenu", page.transform);
             Stretch((RectTransform)componentMenuHome.transform);
-            LovePlusTitleBar.Create(componentMenuHome.transform, font, "Component Menu Title Bar", "UI 组件");
+            LovePlusTitleBar.CreateScreen(componentMenuHome.transform, font, "Component Menu Title Bar", "UI 组件");
             var menuSafe = CreateRectObject("Component Menu Safe Area", componentMenuHome.transform);
             Stretch((RectTransform)menuSafe.transform);
             menuSafe.AddComponent<LovePlusSafeArea>();
@@ -292,7 +295,7 @@ namespace LovePlus.Demo
             // 2. Detail subpage host wrapped in common TitleBar + TelephonePlus frame
             componentDetailHost = CreateRectObject("Component Detail Host", page.transform);
             Stretch((RectTransform)componentDetailHost.transform);
-            componentDetailTitleBar = LovePlusTitleBar.Create(componentDetailHost.transform, font,
+            componentDetailTitleBar = LovePlusTitleBar.CreateScreen(componentDetailHost.transform, font,
                 "Component Detail Title Bar", "普通按钮");
             var detailSafe = CreateRectObject("Component Detail Safe Area", componentDetailHost.transform);
             Stretch((RectTransform)detailSafe.transform);
@@ -373,7 +376,7 @@ namespace LovePlus.Demo
             debugMenuRoot = CreateRectObject("UI Debug Menu", overlayRoot.transform);
             Stretch((RectTransform)debugMenuRoot.transform);
             debugMenuRoot.AddComponent<Image>().color = Color.clear;
-            LovePlusTitleBar.Create(debugMenuRoot.transform, font, "Debug Menu Title Bar", "调试菜单");
+            LovePlusTitleBar.CreateScreen(debugMenuRoot.transform, font, "Debug Menu Title Bar", "调试菜单");
             var debugSafe = CreateRectObject("Debug Menu Safe Area", debugMenuRoot.transform);
             Stretch((RectTransform)debugSafe.transform);
             debugSafe.AddComponent<LovePlusSafeArea>();
@@ -396,6 +399,9 @@ namespace LovePlus.Demo
                 Vector2.zero, () => cameraTestStart?.Invoke(), width: 202, alignment: TextAnchor.MiddleCenter, height: debugItemHeight).gameObject;
             interactionTestEntry = LovePlusOptionMenuItem.Create(debugMenuPanel, font, "Debug Interaction Test", "抚摸＋接吻",
                 Vector2.zero, () => ShowSubpage(interactionTestGirls), width: 202, alignment: TextAnchor.MiddleCenter, height: debugItemHeight).gameObject;
+            quickEntry = LovePlusOptionMenuItem.Create(debugMenuPanel, font, "Debug Quick Lover", "快速创建恋人存档",
+                Vector2.zero, OpenQuickStart, width: 202, alignment: TextAnchor.MiddleCenter, height: debugItemHeight).gameObject;
+            quickEntry.SetActive(false);
             dateTravelTestEntry = LovePlusOptionMenuItem.Create(debugMenuPanel, font, "Debug Date Travel", "约会／旅行",
                 Vector2.zero, () => dateTravelTestStart?.Invoke(), width: 202, alignment: TextAnchor.MiddleCenter, height: debugItemHeight).gameObject;
             travelDreamTestEntry = LovePlusOptionMenuItem.Create(debugMenuPanel, font, "Debug Travel Dream", "旅行梦境／过夜",
@@ -424,6 +430,7 @@ namespace LovePlus.Demo
                 Vector2.zero, null, width: 202, alignment: TextAnchor.MiddleCenter, height: debugItemHeight);
             playerDebugButton = LovePlusOptionMenuItem.Create(debugMenuPanel, font, "Debug Lover Player", "玩家数据",
                 Vector2.zero, null, width: 202, alignment: TextAnchor.MiddleCenter, height: debugItemHeight);
+            ConfigureQuickStart(null, null, null);
             ConfigureLoverDebugEntries(null, null);
             SetMyroomDebugEntries(false);
 
@@ -437,7 +444,7 @@ namespace LovePlus.Demo
             interactionTestGirls = CreateRectObject("Debug Interaction Heroine Selection", overlayRoot.transform);
             Stretch((RectTransform)interactionTestGirls.transform);
             interactionTestGirls.AddComponent<Image>().color = Color.clear;
-            LovePlusTitleBar.Create(interactionTestGirls.transform, font, "Debug Interaction Title Bar", "选择测试女主");
+            LovePlusTitleBar.CreateScreen(interactionTestGirls.transform, font, "Debug Interaction Title Bar", "选择测试女主");
             var girlsSafe = CreateRectObject("Debug Interaction Safe Area", interactionTestGirls.transform);
             Stretch((RectTransform)girlsSafe.transform);
             girlsSafe.AddComponent<LovePlusSafeArea>();

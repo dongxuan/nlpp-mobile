@@ -40,7 +40,7 @@ namespace LovePlus.Demo
             if (parent == null) throw new ArgumentNullException(nameof(parent));
             Root = Rect("Lplus Home", parent, Vector2.zero, Vector2.zero);
             var rect = (RectTransform)Root.transform; rect.anchorMin=Vector2.zero;rect.anchorMax=Vector2.one;
-            TitleBar = LovePlusTitleBar.Create(titleParent ?? Root.transform, font, "Lplus Title Bar", "");
+            TitleBar = LovePlusTitleBar.CreateScreen(titleParent ?? Root.transform, font, "Lplus Title Bar", "");
             TitleBar.ShowShadow = false;
             TitleBar.ThinShadowPixels = 2;
             activity = TitleBar.Label; activity.name = "Lplus Activity";

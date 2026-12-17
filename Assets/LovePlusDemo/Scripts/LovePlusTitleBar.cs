@@ -91,6 +91,70 @@ namespace LovePlus.Demo
         public LovePlusHighDefinitionUiRawImage TitleImage { get; private set; }
         public LovePlusHighDefinitionUiRawImage Plate { get; private set; }
 
+        // Only full-screen pages use this. Embedded previews and animated headers
+        // retain their own anchors. Extend the plate, never scale its lettering.
+        private RectTransform screenParent, topFill;
+        private bool parentIsSafe;
+        private Rect previousSafe;
+        private Vector2 previousSize;
+        private Vector2Int previousScreen;
+
+        public static LovePlusTitleBar CreateScreen(Transform parent, Font font, string name, string title)
+        {
+            var bar = Create(parent, font, name, title);
+            bar.screenParent = (RectTransform)parent;
+            bar.parentIsSafe = parent.GetComponentInParent<LovePlusSafeArea>(true) != null;
+            bar.RefreshScreenInsets();
+            return bar;
+        }
+
+        private void LateUpdate()
+        {
+            if (screenParent != null) RefreshScreenInsets();
+        }
+
+        private void RefreshScreenInsets()
+        {
+            var size = screenParent.rect.size;
+            var screen = new Vector2Int(Screen.width, Screen.height);
+            var safe = Screen.safeArea;
+            if (size == previousSize && screen == previousScreen && safe == previousSafe) return;
+            previousSize = size;
+            previousScreen = screen;
+            previousSafe = safe;
+            ApplyScreenInsets(safe, screen.x, screen.y);
+        }
+
+        private void ApplyScreenInsets(Rect safe, int width, int height)
+        {
+            LovePlusSafeArea.CalculateAnchors(safe, width, height, out var min, out var max);
+            var bar = (RectTransform)transform;
+            var size = screenParent.rect.size;
+            if (size.x <= 0 || size.y <= 0) return;
+            // Avoid applying the same inset twice if the host is already inside a safe root.
+            float top = (1f - max.y) * size.y;
+            if (parentIsSafe) top /= max.y - min.y;
+            bar.anchoredPosition = new Vector2(0, -13 - (parentIsSafe ? 0 : top));
+            if (top < .001f)
+            {
+                if (topFill != null) topFill.gameObject.SetActive(false);
+                return;
+            }
+            if (topFill == null)
+            {
+                topFill = NewRect(bar, "Title Safe Extension", Vector2.zero, Vector2.zero);
+                topFill.pivot = new Vector2(.5f, 0);
+                topFill.SetAsFirstSibling();
+                var fill = topFill.gameObject.AddComponent<Image>();
+                fill.color = Color.white;
+                fill.raycastTarget = false;
+                LovePlusMyroomHeaderLayout.DecorateInset(topFill);
+            }
+            topFill.gameObject.SetActive(true);
+            topFill.anchoredPosition = new Vector2(0, 12);
+            topFill.sizeDelta = new Vector2(Mathf.Max(240, size.x), top + 2);
+        }
+
         public static LovePlusTitleBar Create(Transform parent, Font font, string name, string title,
             float topInset = 13)
         {

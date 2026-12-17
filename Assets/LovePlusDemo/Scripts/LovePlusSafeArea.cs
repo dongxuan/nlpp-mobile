@@ -16,11 +16,12 @@ namespace LovePlus.Demo
         private int lastHeight = -1;
         private bool lastIgnoreBottomInset = true;
 
-        /// <summary>
-        /// Keep bottom bars and arced footer buttons flush with the bottom edge of the screen
-        /// (including iOS Home Indicator devices), while still respecting top display cutouts.
-        /// </summary>
+        // Android navigation insets protect footer buttons. Backdrops live outside this root.
+#if UNITY_ANDROID || UNITY_EDITOR
+        public bool IgnoreBottomInset { get; set; }
+#else
         public bool IgnoreBottomInset { get; set; } = true;
+#endif
 
         private void Awake()
         {
@@ -30,7 +31,41 @@ namespace LovePlus.Demo
 
         private void OnEnable() => ApplyIfChanged();
 
-        private void Update() => ApplyIfChanged();
+        private RectTransform headerIcon;
+        private Vector2 iconOrigin;
+        private Vector2 lastParentSize;
+
+        internal void PinHeaderIcon(RectTransform icon)
+        {
+            headerIcon = icon;
+            iconOrigin = icon.anchoredPosition;
+            RefreshIcon(Screen.width, Screen.height, Screen.cutouts);
+        }
+
+        // Only decorative icons may occupy the clear corner beside a camera.
+        private void RefreshIcon(int width, int height, Rect[] cutouts)
+        {
+            if (!headerIcon || !(transform.parent is RectTransform parent)) return;
+            var area = (RectTransform)transform;
+            lastParentSize = parent.rect.size;
+            if (lastParentSize.x <= 0 || lastParentSize.y <= 0) return;
+            var offset = (1f - area.anchorMax.y) * lastParentSize.y;
+            var left = area.anchorMin.x * width + iconOrigin.x * width / lastParentSize.x;
+            var top = height + iconOrigin.y * height / lastParentSize.y;
+            var bounds = Rect.MinMaxRect(left, top - headerIcon.rect.height * height / lastParentSize.y,
+                left + headerIcon.rect.width * width / lastParentSize.x, top);
+            if (cutouts != null)
+                foreach (var cutout in cutouts)
+                    if (bounds.Overlaps(cutout)) { offset = 0; break; }
+            headerIcon.anchoredPosition = iconOrigin + Vector2.up * offset;
+        }
+
+        private void Update()
+        {
+            ApplyIfChanged();
+            if (headerIcon && transform.parent is RectTransform parent && lastParentSize != parent.rect.size)
+                RefreshIcon(Screen.width, Screen.height, Screen.cutouts);
+        }
 
         private void ApplyIfChanged()
         {
@@ -53,6 +88,7 @@ namespace LovePlus.Demo
             rectTransform.anchorMax = maximum;
             rectTransform.offsetMin = Vector2.zero;
             rectTransform.offsetMax = Vector2.zero;
+            if (headerIcon) RefreshIcon(lastWidth, lastHeight, Screen.cutouts);
         }
 
         public static void CalculateAnchors(

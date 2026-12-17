@@ -26,7 +26,7 @@ namespace LovePlus.Demo
             Stretch((RectTransform)safeArea.transform);
             safeArea.AddComponent<LovePlusSafeArea>();
             var content = safeArea.transform;
-            LovePlusTitleBar.Create(titleOptionsMenu.transform, uiFont, "Title Options Heading", "选项");
+            LovePlusTitleBar.CreateScreen(titleOptionsMenu.transform, uiFont, "Title Options Heading", "选项");
             titleSoundDisplayOption = LovePlusOptionMenuItem.Create(content, uiFont, "Title Sound Display", "声音显示",
                 new Vector2(0, 56), () =>
                     NavigateTitleSettings(() => settingsOverlay.Show(LovePlusGameSettingsHost.Title, null, titleOptionsRoot)),

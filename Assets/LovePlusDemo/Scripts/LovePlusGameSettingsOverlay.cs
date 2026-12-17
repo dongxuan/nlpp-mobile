@@ -283,7 +283,7 @@ namespace LovePlus.Demo
             tutorialBrowserRoot = CreateRectObject("Tutorial Browser Page", overlayRoot.transform);
             Stretch((RectTransform)tutorialBrowserRoot.transform);
             tutorialBrowserRoot.AddComponent<Image>().color = Color.clear;
-            LovePlusTitleBar.Create(tutorialBrowserRoot.transform, font, "Tutorial Browser Title Bar", "教程说明");
+            LovePlusTitleBar.CreateScreen(tutorialBrowserRoot.transform, font, "Tutorial Browser Title Bar", "教程说明");
             var safe = (RectTransform)CreateRectObject("Tutorial Browser Safe Area", tutorialBrowserRoot.transform).transform;
             Stretch(safe);
             safe.gameObject.AddComponent<LovePlusSafeArea>();

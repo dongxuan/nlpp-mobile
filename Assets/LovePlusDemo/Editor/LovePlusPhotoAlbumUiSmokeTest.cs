@@ -50,7 +50,7 @@ namespace LovePlus.Demo.Editor
                 var safe = Rect("Safe Area", canvasRoot.transform); Set("safeAreaRoot", safe);
                 Set("uiFont", LovePlusResources.Load<Font>("LovePlusDemo/Fonts/NotoSansCJKjp-Regular"));
                 var shell = Rect("Fixture Room", canvasRoot.transform); shell.gameObject.AddComponent<Image>().color = new Color(.88f, .93f, .94f);
-                shell.SetAsFirstSibling(); Set("loverRoomShellRoot", shell.gameObject); Set("loverRoomPageSafeArea", shell);
+                shell.SetAsFirstSibling(); Set("loverRoomShellRoot", shell.gameObject);
                 var header = Rect("Fixture Header", shell); Set("loverRoomPageHeader", header.gameObject);
                 Set("loverRoomPageIcon", Rect("Header Icon", header).gameObject.AddComponent<Image>());
                 var title = Rect("Header Title", header); title.sizeDelta = new Vector2(140, 16);

@@ -29,6 +29,7 @@ namespace LovePlus.Demo.Editor
                     Require(request.asset != null, "Failed to load " + girl);
                 }
                 LovePlusLocalBackupSmoke.Run();
+                LovePlusQuickStartSmoke.Run();
                 RunSettingsTypographyFromCommandLine();
                 EditorApplication.Exit(0);
             }
@@ -321,6 +322,40 @@ namespace LovePlus.Demo.Editor
                 state.UseHighDefinitionBackgrounds = true;
                 state.BlurSceneBackgrounds = false;
                 overlay.Close();
+                if (Environment.GetEnvironmentVariable("LOVEPLUS_LAB_TEST") == "1")
+                {
+                    var temp = System.IO.Path.GetFullPath("Builds/tmp/quick-ui-" + Guid.NewGuid().ToString("N"));
+                    System.IO.Directory.CreateDirectory(temp);
+                    try
+                    {
+                        var store = new LovePlusJsonSaveStore(temp);
+                        var seed = new LovePlusPersistentSession(store, "save01");
+                        seed.StartNewGame(new LovePlusPlayerProfile("相川","太郎","あいかわ","たろう",5,19), DateTime.Now);
+                        seed.Save();
+                        overlay.ShowDebugMenu(LovePlusGameSettingsHost.Title, null, null, null, null, null);
+                        int created = 0;
+                        overlay.ConfigureQuickStart(store, LovePlusStoryModeDemoContent.Create(), _ => created++);
+                        ClickTest("Debug Quick Lover");
+                        foreach (var node in root.GetComponentsInChildren<Transform>(true)) node.gameObject.layer = 30;
+                        for (int i=0; i<3; i++) ClickTest("Quick Girl " + i);
+                        ClickTest("Quick Create");
+                        overlay.Back();
+                        Require(!store.SlotHasFiles("save02"), "Confirmation cancel wrote data.");
+                        ClickTest("Quick Create");
+                        Canvas.ForceUpdateCanvases();
+                        camera.Render();
+                        var quick = new Texture2D(720,1600,TextureFormat.RGB24,false);
+                        RenderTexture.active = target;
+                        quick.ReadPixels(new Rect(0,0,720,1600),0,0); quick.Apply();
+                        System.IO.File.WriteAllBytes(System.IO.Path.Combine(output,"quick.png"),quick.EncodeToPNG());
+                        UnityEngine.Object.DestroyImmediate(quick);
+                        ClickTest("Quick Create");
+                        Require(created == 3 && store.SlotHasFiles("save04"), "Quick start UI failed");
+                        overlay.Close();
+                        Debug.Log("QUICK_UI_OK");
+                    }
+                    finally { System.IO.Directory.Delete(temp,true); }
+                }
                 overlay.Show(LovePlusGameSettingsHost.Myroom, null);
                 overlay.ShowCategories();
                 ClickTest("Room Graphics");

@@ -31,7 +31,7 @@ namespace LovePlus.Demo
             blocker.color = Color.clear;
             var safe = NewFullScreen(root.transform, "Password Safe Area");
             safe.AddComponent<LovePlusSafeArea>();
-            LovePlusTitleBar.Create(root.transform, font, "Password Title", "密码输入");
+            LovePlusTitleBar.CreateScreen(root.transform, font, "Password Title", "密码输入");
             page.input = LovePlusPasswordInputField.Create(safe.transform, font);
             var back = LovePlusTexturedButton.CreateArced(root.transform, font, "Password Back", "返回",
                 Vector2.zero, true, page.Back);

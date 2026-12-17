@@ -352,6 +352,8 @@ namespace LovePlus.Demo
             pageRoot.anchorMin = Vector2.zero;
             pageRoot.anchorMax = Vector2.one;
             pageRoot.sizeDelta = Vector2.zero;
+            if (GetComponentInParent<LovePlusSafeArea>(true) == null)
+                pageRoot.gameObject.AddComponent<LovePlusSafeArea>();
             // Header chrome overlays the shared room; the caption is live, screen-centered text.
             Solid(pageRoot, "Header White", new Vector2(0, 150), new Vector2(240, 20), Color.white);
             Texture(pageRoot, "Header Pattern", "LovePlusDemo/UI/Myroom/", "common_BG_top240_00", new Vector2(0, 150), new Vector2(240, 20));
@@ -361,6 +363,7 @@ namespace LovePlus.Demo
                 child.anchorMin = child.anchorMax = new Vector2(0.5f, 1f);
                 child.anchoredPosition -= new Vector2(0, 160);
             }
+            LovePlusMyroomHeaderLayout.ExtendAbove(pageRoot);
             Texture(pageRoot, "Header Icon", "LovePlusDemo/UI/Myroom/", "main_icon_mail_RGBA4_NEW", Vector2.zero, LovePlusMyroomHeaderLayout.MailIconSize);
             var headerIcon = (RectTransform)pageRoot.Find("Header Icon");
             LovePlusMyroomHeaderLayout.PlaceIcon(headerIcon, LovePlusMyroomHeaderLayout.MailIconSize);

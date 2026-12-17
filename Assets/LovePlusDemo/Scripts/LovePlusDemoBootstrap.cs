@@ -1963,6 +1963,10 @@ namespace LovePlus.Demo
                 if (hasData)
                 {
                     var lover = persistentSession.Progression.LoverMode;
+                    // Early quick-start saves skipped the room selection in the opening.
+                    var opening = persistentSession.Progression.OpeningProfile;
+                    if (lover.IsActive && !opening.NativeRoomStyle.HasValue)
+                        opening.SetRoomStyle(1);
                     var friendRecovery = !lover.HasNativeRecord || lover.NativeMode is not (2 or 3);
                     if (!TrySelectSavedPlayMode()) yield break;
                     if (!profilePreviewOnly)
@@ -9945,7 +9949,7 @@ namespace LovePlus.Demo
             safeArea.AddComponent<LovePlusSafeArea>();
             debugFrameRate = LovePlusDebugFrameRate.Attach(safeAreaRoot, IsFpsOverlayEnabled);
 #if UNITY_ANDROID || UNITY_EDITOR
-            debugFrameRate.RequestedSamples = () => gameSettings.WorldSamples;
+            debugFrameRate.RequestedSamples = () => gameSettings?.WorldSamples ?? 1;
             debugFrameRate.WorldSamples = () => worldResolution == null ? 1 : worldResolution.ActiveSamples;
             debugFrameRate.WorldSize = () =>
             {

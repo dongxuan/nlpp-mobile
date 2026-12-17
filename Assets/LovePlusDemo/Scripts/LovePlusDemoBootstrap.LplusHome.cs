@@ -154,6 +154,7 @@ namespace LovePlus.Demo
                         else lplusHomeSession?.RequestExit();},null,()=>lplusHomeSession?.RequestTools(),canvas.transform,
                     ()=>persistentSession.Progression.FriendMode.Communications.UnreadCount>0,
                     ()=>IsLoverIncomingTelephoneRinging);
+                if (debugFrameRate != null) debugFrameRate.ReserveFooter(true);
                 lplusHomeSession=CreateLplusHomeSession();
                 RefreshScenarioChromeVisibility();
                 fashionPresentation.SelectScriptItemMaskOwner(EnsureHomeScenePresentation().FashionManagerOwner);
@@ -251,6 +252,7 @@ namespace LovePlus.Demo
                     audioPresentation.SetModeMuted(ScenarioAudioBus.Environment,lplusPreviousEnvironmentMute);
                     lplusOwnsAudio=false;
                 }
+                if (debugFrameRate != null) debugFrameRate.ReserveFooter(false);
                 lplusHomePanel?.Dispose();lplusHomePanel=null;
                 lplusToolsPanel?.Dispose();lplusToolsPanel=null;
                 lplusTableTask?.Dispose();lplusTableTask=null;

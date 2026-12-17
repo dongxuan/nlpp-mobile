@@ -131,7 +131,7 @@ namespace LovePlus.Demo
             aboutPageRoot = CreateRectObject("About Page", overlayRoot.transform);
             Stretch((RectTransform)aboutPageRoot.transform);
             aboutPageRoot.AddComponent<Image>().color = Color.clear;
-            LovePlusTitleBar.Create(aboutPageRoot.transform, font, "About Title Bar", "关于");
+            LovePlusTitleBar.CreateScreen(aboutPageRoot.transform, font, "About Title Bar", "关于");
 
             var safe = (RectTransform)CreateRectObject("About Safe Area", aboutPageRoot.transform).transform;
             Stretch(safe);

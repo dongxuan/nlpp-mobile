@@ -723,6 +723,8 @@ namespace LovePlus.Demo
         {
             var page = CreateRectObject(name, ownerRoot.transform);
             Stretch(page.GetComponent<RectTransform>());
+            if (page.GetComponentInParent<LovePlusSafeArea>(true) == null)
+                page.AddComponent<LovePlusSafeArea>();
             var header = CreateRectObject("Header", page.transform);
             var headerRect = header.GetComponent<RectTransform>();
             headerRect.anchorMin = new Vector2(0f, 1f);
@@ -733,6 +735,7 @@ namespace LovePlus.Demo
             var headerImage = header.AddComponent<Image>();
             headerImage.color = Color.white;
             headerImage.raycastTarget = false;
+            LovePlusMyroomHeaderLayout.ExtendAbove(header.transform);
 
             var pattern = AddImage(
                 "Header Pattern", header.transform,

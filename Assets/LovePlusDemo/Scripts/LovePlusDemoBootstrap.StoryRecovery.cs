@@ -40,6 +40,20 @@ namespace LovePlus.Demo
                     catch (Exception error) { failure = error; }
                 }
 
+                // Title preview can belong to another slot. Warm the selected girl's GLB
+                // before hiding FileSelect, since ConfigureOpeningCharacter loads synchronously.
+                if (loaded != null && review.SceneGirl >= 0 && review.SceneGirl < OpeningCharacterResources.Length)
+                {
+                    var request = LovePlus.Content.LovePlusResources.LoadAsync<GameObject>(
+                        OpeningCharacterResources[review.SceneGirl]);
+                    while (!request.isDone) yield return null;
+                    if (request.asset == null)
+                    {
+                        failure = new InvalidOperationException("Recovery character could not be loaded.");
+                        loaded = null;
+                    }
+                }
+
                 if (loaded != null)
                 {
                     // The title holds the load while the scenario catalog is prepared. Cover the
