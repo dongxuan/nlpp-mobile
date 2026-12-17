@@ -1825,6 +1825,25 @@ def crop_event_sprite_padding(img: Any) -> Any:
     return img
 
 
+def export_minigame_layouts(archive, group: int, output: Path) -> int:
+    """Keep raw layout data separate from the PNG-only image library."""
+    count = 0
+    for name, tag, *_ in archive.raw_entries(group):
+        if tag != b"L2RG" or not name.lower().endswith(".l2rg"):
+            continue
+        if Path(name).name != name or chr(92) in name or ":" in name:
+            raise ValueError("Invalid layout name")
+        data = archive.read(group, name)
+        if not data:
+            print(f"Skipping empty layout {group}/{name}")
+            continue
+        target = output / "ui/minigames" / f"Package_{group:05d}" / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(data)
+        count += 1
+    return count
+
+
 def rebuild_ui_backgrounds(
     rom: Path,
     output: Path,
@@ -1986,6 +2005,9 @@ def rebuild_ui_backgrounds(
             seen_rel: set[str] = set()
             for g in target_pkgs:
                 pkg_name = f"Package_{g:05d}"
+                # Minigame PACK range in img.bin, including shared UI.
+                if include_images_all and 93 <= g <= 154:
+                    export_minigame_layouts(base_arc, g, output)
                 seen_texi: set[str] = set()
                 for fn, tag, *_ in base_arc.raw_entries(g):
                     if tag == b"TEXI" and fn not in seen_texi:

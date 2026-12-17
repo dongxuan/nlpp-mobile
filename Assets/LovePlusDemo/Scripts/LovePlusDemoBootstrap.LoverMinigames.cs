@@ -23,6 +23,14 @@ namespace LovePlus.Demo
                     {
                         if (loverInventoryRoot != null && LovePlusMenuSlide.IsPlaying(loverInventoryRoot.transform)) return;
                         PlayUiSoundEffect(0x0100031au);
+                        if (kind == 0)
+                        {
+                            var host = new GameObject("Prism Duel");
+                            host.transform.SetParent(loverInventoryRoot.transform, false);
+                            host.AddComponent<Experiments.PrismMobileHost>().Open(canvas, uiFont, audioPresentation,
+                                new Vector3(gameSettings?.BgmVolume ?? 1f, gameSettings?.SoundEffectVolume ?? 1f, gameSettings?.VoiceVolume ?? 1f));
+                            return;
+                        }
                         ShowLoverMinigameUnavailableDialog(gameName);
                     });
                 BindRoomSubmenuPressSound(button);

@@ -470,6 +470,44 @@ namespace LovePlus.Content
             return false;
         }
 
+        // Scoped supplement for player-provided resources absent from the installed LPK.
+        // Lookups are relative logical IDs. Nothing is extracted into the main store.
+        public sealed class Supplement : IDisposable
+        {
+            private const int MaxEntryBytes = 16 * 1024 * 1024;
+            private readonly System.IO.Compression.ZipArchive archive;
+
+            public Supplement(string path)
+            {
+                archive = System.IO.Compression.ZipFile.OpenRead(path);
+            }
+
+            public byte[] LoadBytes(string path)
+            {
+                var entry = archive.GetEntry(path);
+                if (entry == null) return null;
+                if (entry.Length <= 0 || entry.Length > MaxEntryBytes)
+                    throw new InvalidDataException("Invalid entry size for " + path);
+
+                var bytes = new byte[(int)entry.Length];
+                using (var stream = entry.Open())
+                {
+                    int offset = 0;
+                    while (offset < bytes.Length)
+                    {
+                        int count = stream.Read(bytes, offset, bytes.Length - offset);
+                        if (count == 0) throw new InvalidDataException("Incomplete entry " + path);
+                        offset += count;
+                    }
+                    if (stream.ReadByte() != -1) throw new InvalidDataException("Invalid entry length for " + path);
+                }
+
+                return bytes;
+            }
+
+            public void Dispose() => archive.Dispose();
+        }
+
         public static byte[] LoadBytes(string path) =>
             TryLoadBytes(path, out var bytes) ? bytes : null;
 
