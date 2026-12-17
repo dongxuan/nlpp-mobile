@@ -1,0 +1,31 @@
+import { emitter } from '@kit.BasicServicesKit';
+import { statfs } from '@kit.CoreFileKit';
+
+// Tuanjie runs on a worker. Only the UIAbility may present a document picker.
+export class LovePlusBridge {
+  watch(receiver: string): void {
+    emitter.emit('nlpp.watch', { data: { receiver: receiver } });
+  }
+
+  choose(receiver: string, path: string): void {
+    emitter.emit('nlpp.choose', { data: { receiver: receiver, path: path } });
+  }
+
+  cancel(): void {
+    emitter.emit('nlpp.cancel');
+  }
+
+  freeBytes(path: string): number {
+    try {
+      return statfs.getFreeSizeSync(path);
+    } catch (_) {
+      return -1;
+    }
+  }
+}
+
+export function RegisterLovePlusBridge(): Record<string, Object> {
+  const exportsMap: Record<string, Object> = {};
+  exportsMap['LovePlusBridge'] = new LovePlusBridge();
+  return exportsMap;
+}

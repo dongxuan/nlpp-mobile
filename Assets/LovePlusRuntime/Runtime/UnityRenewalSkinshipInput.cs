@@ -38,6 +38,8 @@ namespace LovePlus.Scenario
         public Vector2 Position { get; private set; }
         public Vector2 Delta { get; private set; }
 
+        public Predicate<Vector2> AcceptsPointer { get; set; }
+        private bool ignoredContact;
         public bool Active => active;
 #if UNITY_EDITOR
         private bool editorSamples;
@@ -73,7 +75,7 @@ namespace LovePlus.Scenario
             mouseHeld = false;
             paused = false;
             resumeRequiresRelease = Input.touchCount > 0 || Input.GetMouseButton(0);
-            previouslyHeld = false;
+            previouslyHeld = ignoredContact = false;
             active = true;
         }
 
@@ -87,7 +89,7 @@ namespace LovePlus.Scenario
                 input.Reset();
                 fingerId = -1;
                 mouseHeld = false;
-                previouslyHeld = false;
+                previouslyHeld = ignoredContact = false;
                 resumeRequiresRelease = true;
                 if (active) contactInterrupted?.Invoke();
             }
@@ -155,6 +157,21 @@ namespace LovePlus.Scenario
 
         private void Pump(bool held, bool released, Vector2 position)
         {
+            if ((held || released) && (ignoredContact || AcceptsPointer?.Invoke(position) == false))
+            {
+                if (previouslyHeld)
+                {
+                    // Crossing the fold or leaving the pane cancels the gesture.
+                    ResetContact();
+                    return;
+                }
+                // Keep the stage clock ticking, but do not acquire a drag that
+                // started in a margin when it later enters the game.
+                ignoredContact = held;
+                held = released = false;
+                position = Position;
+            }
+            else ignoredContact = false;
             Held = held;
             Pressed = held && !previouslyHeld;
             Delta = previouslyHeld && held ? position - Position : Vector2.zero;
@@ -221,7 +238,7 @@ namespace LovePlus.Scenario
             romanticClock = 0f;
             fingerId = -1;
             mouseHeld = false;
-            previouslyHeld = false;
+            previouslyHeld = ignoredContact = false;
             Held = false;
             Pressed = false;
             Region = 0;

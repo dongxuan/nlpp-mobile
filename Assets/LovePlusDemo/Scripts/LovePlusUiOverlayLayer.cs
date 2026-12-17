@@ -9,13 +9,46 @@ namespace LovePlus.Demo
         // Safe-area children must render and receive input above the later HUD siblings.
         public static void Apply(GameObject root, Canvas owner = null)
         {
-            owner ??= root.transform.parent.GetComponentInParent<Canvas>().rootCanvas;
+            owner ??= LovePlusSafeArea.ContentCanvasFor(root.transform.parent);
             if (!root.TryGetComponent<Canvas>(out var overlay))
                 overlay = root.AddComponent<Canvas>();
-            overlay.overrideSorting = true;
-            overlay.sortingOrder = owner.sortingOrder + 1;
             if (!root.TryGetComponent<GraphicRaycaster>(out _))
                 root.AddComponent<GraphicRaycaster>();
+            if (root.TryGetComponent<DeferredSorting>(out var deferred) || !overlay.isActiveAndEnabled)
+            {
+                if (deferred == null) deferred = root.AddComponent<DeferredSorting>();
+                deferred.Bind(overlay, owner);
+            }
+            else SetOrder(overlay, owner);
+        }
+
+        private static void SetOrder(Canvas overlay, Canvas owner)
+        {
+            overlay.overrideSorting = true;
+            overlay.sortingOrder = owner.sortingOrder + 1;
+        }
+
+        // An inactive Canvas silently drops overrideSorting before it has
+        // registered its parent. Apply the order once the hierarchy is live.
+        [ExecuteAlways]
+        private sealed class DeferredSorting : MonoBehaviour
+        {
+            private Canvas overlay;
+            private Canvas owner;
+
+            public void Bind(Canvas target, Canvas source)
+            {
+                overlay = target;
+                owner = source;
+                if (isActiveAndEnabled) Refresh();
+            }
+
+            private void OnEnable() => Refresh();
+
+            private void Refresh()
+            {
+                if (overlay != null && owner != null) SetOrder(overlay, owner);
+            }
         }
 
         // Overlay canvases sit above the scenario screen-fade overlay; synchronize

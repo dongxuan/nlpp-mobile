@@ -52,7 +52,7 @@ namespace LovePlus.Demo
                 if (rows[index] != null) rows[index].anchoredPosition = origins[index] + Vector2.up * distance;
             openDestination();
             var hostCanvas = GetComponentInParent<Canvas>();
-            var screenTransition = hostCanvas != null ? hostCanvas.GetComponent<LovePlusScreenTransition>() : null;
+            var screenTransition = LovePlusScreenTransition.ExistingForCanvas(hostCanvas);
             while (isActiveAndEnabled && screenTransition != null && screenTransition.IsRunning)
                 yield return null;
             Restore();

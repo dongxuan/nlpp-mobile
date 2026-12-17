@@ -232,7 +232,7 @@ namespace LovePlus.Demo
             graph.Root.anchoredPosition = new Vector2(0f, viewPan * viewFit);
             var canvas = frame.GetComponentInParent<Canvas>().rootCanvas;
             var canvasRect = (RectTransform)canvas.transform;
-            var safe = Screen.safeArea;
+            var safe = LovePlusSafeArea.ContentSafeArea;
             var top = (Screen.height > 0 ? (Screen.height - safe.yMax) * canvasRect.rect.height / Screen.height : 0);
             var bottom = (Screen.height > 0 ? safe.yMin * canvasRect.rect.height / Screen.height : 0);
             var left = (Screen.width > 0 ? safe.xMin * canvasRect.rect.width / Screen.width : 0);

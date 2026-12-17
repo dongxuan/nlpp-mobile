@@ -25,6 +25,9 @@ namespace LovePlus.Demo
                     touchPresentation?.IsHandshakeVisibleFor(scenarioDriver?.Runtime)==true,
                 currentSkinship:ShowScenarioSkinshipHint);
             touchPresentation.HandshakeVisibilityChanged += scenarioTouchHint.SetVisible;
+#if UNITY_OPENHARMONY && !UNITY_EDITOR
+            touchPresentation.AcceptsPointer = LovePlusHarmonyDisplay.ContainsScreenPoint;
+#endif
             touchPresentation.ConfigureProcessInput(IsScenarioTouchBlocked,
                 () => characterPresentation != null || scenarioFashionSession != null,
                 () => scenarioSessionActive && !loverRenewalPaused,

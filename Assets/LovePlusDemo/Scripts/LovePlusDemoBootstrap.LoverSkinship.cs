@@ -244,7 +244,7 @@ namespace LovePlus.Demo
                 return;
             }
             EnsureLoverRenewalCollisionResolver(requireImmediate: true);
-            if (loverRenewalInput == null) loverRenewalInput = gameObject.AddComponent<UnityRenewalSkinshipInput>();
+            if (loverRenewalInput == null) loverRenewalInput = CreateInteractionInput();
             ShowLoverRenewalFeedback();
             loverRenewalInput.Begin(position => ResolveLoverRenewalCollisionRegion(position,
                 LovePlusRenewalSkinshipStage.Touch), _ =>
@@ -311,6 +311,15 @@ namespace LovePlus.Demo
                 loverRenewalCollisionGirl = girl;
             }
             return loverRenewalCollision;
+        }
+
+        private UnityRenewalSkinshipInput CreateInteractionInput()
+        {
+            var input = gameObject.AddComponent<UnityRenewalSkinshipInput>();
+#if UNITY_OPENHARMONY && !UNITY_EDITOR
+            input.AcceptsPointer = LovePlusHarmonyDisplay.ContainsScreenPoint;
+#endif
+            return input;
         }
 
         private byte ResolveLoverRenewalCollisionRegion(Vector2 position, LovePlusRenewalSkinshipStage stage)
@@ -487,7 +496,7 @@ namespace LovePlus.Demo
                 loverRenewalFeedback.PlayNativeTransition(4);
                 StartRenewalRomanticHeartbeat();
             }
-            if (loverRenewalInput == null) loverRenewalInput = gameObject.AddComponent<UnityRenewalSkinshipInput>();
+            if (loverRenewalInput == null) loverRenewalInput = CreateInteractionInput();
             loverRenewalInput.Begin(position => ResolveLoverRenewalCollisionRegion(position, request.Stage),
                 PumpLoverRenewalStage, () => FailLoverRenewal(new OperationCanceledException("The active renewal pointer was cancelled.")),
                 () => loverRenewalKiss?.CancelContact());

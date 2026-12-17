@@ -10,6 +10,27 @@ namespace LovePlus.Demo
     [RequireComponent(typeof(RectTransform))]
     public sealed class LovePlusSafeArea : MonoBehaviour
     {
+        // Insets have already been applied to the parent portrait canvas on HarmonyOS.
+        // Other targets retain their screen-relative offsets.
+#if UNITY_OPENHARMONY && !UNITY_EDITOR
+        public static Rect ContentSafeArea => new Rect(0, 0, Screen.width, Screen.height);
+        public static Rect LayoutBounds => LovePlusHarmonyDisplay.Viewport;
+#else
+        public static Rect ContentSafeArea => Screen.safeArea;
+        public static Rect LayoutBounds => Screen.safeArea;
+#endif
+
+        // Gameplay, HUD and dialogs share the portrait surface, even when
+        // their own page is inactive or has another independently sorted canvas.
+        internal static Canvas ContentCanvasFor(Transform child)
+        {
+#if UNITY_OPENHARMONY
+            var display = child.GetComponentInParent<LovePlusHarmonyDisplay>(true);
+            if (display != null && display.ContentCanvas != null) return display.ContentCanvas;
+#endif
+            return child.GetComponentInParent<Canvas>(true)?.rootCanvas;
+        }
+
         private RectTransform rectTransform;
         private Rect lastSafeArea = new Rect(-1f, -1f, -1f, -1f);
         private int lastWidth = -1;
@@ -34,7 +55,7 @@ namespace LovePlus.Demo
 
         private void ApplyIfChanged()
         {
-            var safeArea = Screen.safeArea;
+            var safeArea = ContentSafeArea;
             if (safeArea == lastSafeArea && Screen.width == lastWidth &&
                 Screen.height == lastHeight && IgnoreBottomInset == lastIgnoreBottomInset)
             {

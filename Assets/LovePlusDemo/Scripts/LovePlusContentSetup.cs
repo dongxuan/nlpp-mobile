@@ -119,6 +119,10 @@ namespace LovePlus.Demo
             var imported = false;
             try
             {
+#if UNITY_OPENHARMONY && !UNITY_EDITOR
+                using (var bridge = new OpenHarmonyJSObject("LovePlusBridge"))
+                    available = (long)bridge.Call<double>("freeBytes", persistent);
+#endif
                 if (available < 0) throw new IOException("无法读取设备剩余空间，请重试。");
                 folder = await Task.Run(() => LovePlusOfflineContent.Import(path, persistent,
                     (done, length) => { Interlocked.Exchange(ref completed, done); Interlocked.Exchange(ref total, length); },
@@ -205,7 +209,7 @@ namespace LovePlus.Demo
 
         private void PickPack()
         {
-#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
+#if (UNITY_ANDROID || UNITY_IOS || UNITY_OPENHARMONY) && !UNITY_EDITOR
             busy = true;
             cancelled = false;
             message = "请选择 " + LovePlusOfflineContent.ExpectedPackFileName(requiredVersion) + " 文件。";
@@ -215,6 +219,16 @@ namespace LovePlus.Demo
             using (var picker = new AndroidJavaClass("dev.loveplus.content.ContentPicker"))
                 picker.CallStatic("choose", gameObject.name,
                     Path.Combine(Application.temporaryCachePath, "loveplus-import"));
+#elif UNITY_OPENHARMONY
+            try
+            {
+                var cache = Path.Combine(Application.temporaryCachePath, "loveplus-import");
+                Directory.CreateDirectory(cache);
+                using var bridge = new OpenHarmonyJSObject("LovePlusBridge");
+                bridge.Call("choose", gameObject.name,
+                    Path.Combine(cache, "selected-" + Guid.NewGuid().ToString("N") + ".lpk"));
+            }
+            catch (Exception e) { OnPackError("无法打开文件选择器：" + e.Message); }
 #else
             lp_content_choose(gameObject.name, Path.Combine(Application.temporaryCachePath, "loveplus-import"));
 #endif
@@ -362,7 +376,13 @@ namespace LovePlus.Demo
             font = LovePlusFonts.Current(LovePlusFontRole.Interface) ?? font;
             var previous = GUI.matrix;
             GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), Texture2D.whiteTexture);
+#if UNITY_OPENHARMONY && !UNITY_EDITOR
+            var view = LovePlusHarmonyDisplay.Viewport;
+            var origin = new Vector3(view.xMin * Screen.width, (1f - view.yMax) * Screen.height, 0f);
+            GUI.matrix = Matrix4x4.TRS(origin, Quaternion.identity, Vector3.one * (view.width * Screen.width / 480f));
+#else
             GUI.matrix = Matrix4x4.Scale(Vector3.one * (Screen.width / 480f));
+#endif
             var label = new GUIStyle(GUI.skin.label) { font = font, fontSize = 19, wordWrap = true };
             label.normal.textColor = new Color(0.15f, 0.3f, 0.3f);
             var button = new GUIStyle(GUI.skin.button) { font = font, fontSize = 20 };
@@ -388,6 +408,9 @@ namespace LovePlus.Demo
                 using (var picker = new AndroidJavaClass("dev.loveplus.content.ContentPicker")) picker.CallStatic("cancel");
 #elif UNITY_IOS && !UNITY_EDITOR
                 lp_content_cancel();
+#elif UNITY_OPENHARMONY && !UNITY_EDITOR
+                using var bridge = new OpenHarmonyJSObject("LovePlusBridge");
+                bridge.Call("cancel");
 #endif
             }
             GUI.matrix = previous;

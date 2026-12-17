@@ -130,7 +130,7 @@ namespace LovePlus.Demo
 
         private void ShowLoverTownMapViewport(int area)
         {
-            townMapTransition = canvas.GetComponent<LovePlusScreenTransition>() ?? canvas.gameObject.AddComponent<LovePlusScreenTransition>();
+            townMapTransition = LovePlusScreenTransition.ForCanvas(canvas);
             var picker = CurrentTownMapPicker;
             townMapTransition.Play(() =>
             {

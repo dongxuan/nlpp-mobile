@@ -709,7 +709,7 @@ namespace LovePlus.Demo
             {
                 return false;
             }
-            var safeArea = Screen.safeArea;
+            var safeArea = LovePlusSafeArea.LayoutBounds;
             if (inspectionViewportScreenWidth == Screen.width &&
                 inspectionViewportScreenHeight == Screen.height &&
                 inspectionViewportSafeArea == safeArea)

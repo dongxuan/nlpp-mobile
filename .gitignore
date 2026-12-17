@@ -53,6 +53,16 @@ node_modules/
 *.p12
 *.pfx
 *.key
+*.p7b
+*.p7s
+*.cer
+*.csr
+*.pem
+*.dpapi
+.sign/
+*.hap
+*.hsp
+*.app
 .env
 .env.*
 !.env.example
@@ -90,6 +100,7 @@ node_modules/
 # 6. Compiled Native Binaries & Local Unity Import Aliases
 # =============================================================================
 /Assets/Plugins/Android/arm64-v8a/libloveplus_vorbis.so
+/Assets/Plugins/OpenHarmony/arm64-v8a/libloveplus_vorbis.so
 /Assets/Plugins/macOS/libloveplus_vorbis.dylib
 /Assets/Plugins/iOS/libloveplus_vorbis.a
 /Assets/Plugins/x86_64

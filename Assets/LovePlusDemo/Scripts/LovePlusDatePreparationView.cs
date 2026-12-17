@@ -450,7 +450,7 @@ namespace LovePlus.Demo
         {
             // The room controls retain Android safe-area insets. This full-page
             // instruction strip reaches the display top without the old room/HUD gap.
-            var canvas = root.GetComponentInParent<Canvas>()?.rootCanvas;
+            var canvas = LovePlusSafeArea.ContentCanvasFor(root);
             if (canvas == null || !(root.parent is RectTransform parent)) return;
             var screen = (RectTransform)canvas.transform;
             var screenTop = parent.InverseTransformPoint(screen.TransformPoint(new Vector3(0, screen.rect.yMax)));

@@ -35,6 +35,7 @@
    - 组件的 `position` 与 `size` 均采用父级 Canvas 逻辑单位。
    - **整屏宿主 vs 安全区**：顶部标题栏（如「选项」「声音显示」）与底部贴角弧线按钮（如个人信息页「取消 / 确定」）可直接挂在整屏宿主下避免留白；正文列表与常规交互区应放在安全区容器内。
    - **浮层层级**：需要在 HUD 之上拦截输入的全屏安全区页面，使用 [`LovePlusUiOverlayLayer.Apply`](../../Assets/LovePlusDemo/Scripts/LovePlusUiOverlayLayer.cs) 提升 Canvas 排序与 `GraphicRaycaster` 优先级。
+   - **折叠屏画布**：页面弹窗、遮罩、全页特效和拖动比例使用 `LovePlusSafeArea.ContentCanvasFor` 获取游戏画布。鸿蒙的设备根画布还包括留白，不能用它的宽高定位游戏元素。全屏转场统一通过 `LovePlusScreenTransition.ForCanvas` 创建，通过 `ExistingForCanvas` 查询，避免嵌套画布分别创建遮罩。
 2. **字体与高清映射**：
    - 公开按钮与菜单项均通过 `Label` 暴露 `UnityEngine.UI.Text` 并自动通过 `LovePlusFontBinding` 绑定全局界面字体（`LovePlusFontRole.Interface`）或剧情字体（`LovePlusFontRole.Story`）。
    - 修改单个实例的 `Label.fontSize` 仅影响该实例；全局字体刷新只替换 `Text.font`，不会重置字号。

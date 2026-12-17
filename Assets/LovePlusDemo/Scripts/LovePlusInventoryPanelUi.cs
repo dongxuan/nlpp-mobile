@@ -17,6 +17,8 @@ namespace LovePlus.Demo
         private const string Art = "LovePlusDemo/UI/Item/";
         private readonly List<GameObject> highlights = new List<GameObject>();
         private GameObject overlay;
+        private RectTransform detailShade;
+        private RectTransform detailViewport;
         private Texture2D picture;
         private CancellationTokenSource loading;
         private Action onClosed;
@@ -168,16 +170,10 @@ namespace LovePlus.Demo
             overlayRect.anchorMin = Vector2.zero; overlayRect.anchorMax = Vector2.one; overlayRect.sizeDelta = Vector2.zero;
             var shadeRect = Rect("Full Screen Shade", overlayRect, Vector2.zero, Vector2.zero);
             shadeRect.anchorMin = Vector2.zero; shadeRect.anchorMax = Vector2.one;
-            var canvas = GetComponentInParent<Canvas>();
-            if (canvas != null)
-            {
-                Canvas.ForceUpdateCanvases();
-                var fullScreen = (RectTransform)canvas.rootCanvas.transform;
-                var min = overlayRect.InverseTransformPoint(fullScreen.TransformPoint(fullScreen.rect.min));
-                var max = overlayRect.InverseTransformPoint(fullScreen.TransformPoint(fullScreen.rect.max));
-                shadeRect.offsetMin = (Vector2)min - overlayRect.rect.min;
-                shadeRect.offsetMax = (Vector2)max - overlayRect.rect.max;
-            }
+            detailShade = shadeRect;
+            detailViewport = LovePlusSafeArea.ContentCanvasFor(transform)?.transform as RectTransform;
+            Canvas.ForceUpdateCanvases();
+            FitDetailShade();
             var shade = shadeRect.gameObject.AddComponent<Image>();
             shade.color = new Color(.20f, .20f, .20f, .65f);
             var dismiss = shadeRect.gameObject.AddComponent<Button>(); dismiss.transition = Selectable.Transition.None;
@@ -246,12 +242,25 @@ namespace LovePlus.Demo
             foodPreview.Initialize(inventory, girl, food, scan, defer, font);
         }
 
+        private void OnRectTransformDimensionsChange() => FitDetailShade();
+
+        private void FitDetailShade()
+        {
+            if (detailShade == null || detailViewport == null || overlay == null) return;
+            var rect = (RectTransform)overlay.transform;
+            var min = rect.InverseTransformPoint(detailViewport.TransformPoint(detailViewport.rect.min));
+            var max = rect.InverseTransformPoint(detailViewport.TransformPoint(detailViewport.rect.max));
+            detailShade.offsetMin = (Vector2)min - rect.rect.min;
+            detailShade.offsetMax = (Vector2)max - rect.rect.max;
+        }
+
         public void CloseDetail()
         {
             if (foodPreview != null) { foodPreview.Dispose(); foodPreview = null; }
             loading?.Cancel(); loading?.Dispose(); loading = null;
             if (overlay != null)
             {
+                detailShade = detailViewport = null;
                 overlay.SetActive(false); Remove(overlay); overlay = null;
                 var callback = onClosed; onClosed = null; callback?.Invoke();
             }

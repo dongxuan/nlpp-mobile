@@ -8,10 +8,10 @@ namespace LovePlus.Demo
         public Action<Vector2> Drag;
         public void OnDrag(PointerEventData data)
         {
-            var rect=(RectTransform)transform;
-            var root=rect.GetComponentInParent<Canvas>().rootCanvas;
-            var width=((RectTransform)root.transform).rect.width*root.scaleFactor;
-            if(width>0)Drag?.Invoke(data.delta/width);
+            var content = LovePlusSafeArea.ContentCanvasFor(transform);
+            if (content == null) return;
+            var width = ((RectTransform)content.transform).rect.width * content.rootCanvas.scaleFactor;
+            if (width > 0) Drag?.Invoke(data.delta / width);
         }
     }
 }

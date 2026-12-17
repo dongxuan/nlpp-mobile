@@ -32,7 +32,7 @@ namespace LovePlus.Demo
             holder.anchorMin = holder.anchorMax = holder.pivot = corner;
             var canvas = parent.GetComponentInParent<Canvas>();
             if (canvas != null && canvas.renderMode != RenderMode.WorldSpace)
-                holder.anchoredPosition = new Vector2(isConfirm ? Screen.safeArea.xMax - Screen.width : Screen.safeArea.xMin,
+                holder.anchoredPosition = new Vector2(isConfirm ? LovePlusSafeArea.ContentSafeArea.xMax - Screen.width : LovePlusSafeArea.ContentSafeArea.xMin,
                     0f) / Mathf.Max(.001f, canvas.scaleFactor);
             var button = LovePlusTexturedButton.CreateArced(holder, sharedFont, "Button", isConfirm ? "确定" : "返回",
                 Vector2.zero, !isConfirm, action);

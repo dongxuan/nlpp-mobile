@@ -247,6 +247,75 @@ namespace LovePlus.Demo.Editor
             Debug.Log("LOVEPLUS_OFFLINE_IOS_EXPORT_OK: " + Path.GetFullPath(Path.Combine(output, "Xcode")));
         }
 
+#if UNITY_OPENHARMONY
+        [MenuItem("LovePlus/Release/Export Offline OpenHarmony Project")]
+        public static void BuildOpenHarmonyFromCommandLine()
+        {
+            const string output = "Builds/OpenHarmony/DevEco";
+            const string plugin = "Assets/Plugins/OpenHarmony/arm64-v8a/libloveplus_vorbis.so";
+            var target = BuildTarget.OpenHarmony;
+            if (EditorUserBuildSettings.activeBuildTarget != target)
+                throw new InvalidOperationException("Select OpenHarmony before exporting.");
+            if (!File.Exists(plugin))
+                throw new FileNotFoundException("Run python -m tools.LovePlusBuildVorbis --platform openharmony", plugin);
+            Directory.CreateDirectory(output);
+            var tools = Environment.GetEnvironmentVariable("LOVEPLUS_OHOS_TOOLS");
+            if (!string.IsNullOrWhiteSpace(tools))
+            {
+                UnityEditor.OpenHarmony.OpenHarmonyExternalToolsSettings.sdkRootPath = Path.Combine(tools, "SDK");
+                UnityEditor.OpenHarmony.OpenHarmonyExternalToolsSettings.jdkRootPath = Path.Combine(tools, "OpenJDK");
+                UnityEditor.OpenHarmony.OpenHarmonyExternalToolsSettings.nodejsRootPath = Path.Combine(tools, "Nodejs");
+            }
+            var group = BuildPipeline.GetBuildTargetGroup(target);
+            var identifier = Environment.GetEnvironmentVariable("LOVEPLUS_OHOS_BUNDLE_ID");
+            var previousIdentifier = PlayerSettings.GetApplicationIdentifier(group);
+            var previousVersion = PlayerSettings.bundleVersion;
+            var orientation = PlayerSettings.defaultInterfaceOrientation;
+            var landscapeLeft = PlayerSettings.allowedAutorotateToLandscapeLeft;
+            var landscapeRight = PlayerSettings.allowedAutorotateToLandscapeRight;
+            var resizable = PlayerSettings.OpenHarmony.resizableWindow;
+            var previous = EditorUserBuildSettings.exportAsOpenHarmonyProject;
+            BuildReport report = null;
+            try
+            {
+                // Keep the HarmonyOS port version independent of the upstream mobile clients.
+                PlayerSettings.bundleVersion = "0.1.0";
+                PlayerSettings.SetApplicationIdentifier(group,
+                    string.IsNullOrWhiteSpace(identifier) ? "org.example.nlppmobile" : identifier.Trim());
+                // A tabletop hinge can be horizontal. The game remains portrait inside the window.
+                PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;
+                PlayerSettings.allowedAutorotateToLandscapeLeft = true;
+                PlayerSettings.allowedAutorotateToLandscapeRight = true;
+                PlayerSettings.OpenHarmony.resizableWindow = true;
+                EditorUserBuildSettings.exportAsOpenHarmonyProject = true;
+                LovePlusDemoBuilder.WithPresentationLogPolicy(() =>
+                    report = BuildPipeline.BuildPlayer(new BuildPlayerOptions {
+                        scenes = new[] { "Assets/LovePlusDemo/Scenes/LovePlusDemo.unity" },
+                        target = target, locationPathName = output, options = BuildOptions.None
+                    }));
+            }
+            finally
+            {
+                PlayerSettings.bundleVersion = previousVersion;
+                PlayerSettings.SetApplicationIdentifier(group, previousIdentifier);
+                EditorUserBuildSettings.exportAsOpenHarmonyProject = previous;
+                PlayerSettings.OpenHarmony.resizableWindow = resizable;
+                PlayerSettings.allowedAutorotateToLandscapeLeft = landscapeLeft;
+                PlayerSettings.allowedAutorotateToLandscapeRight = landscapeRight;
+                PlayerSettings.defaultInterfaceOrientation = orientation;
+            }
+            if (report == null || report.summary.result != BuildResult.Succeeded)
+                throw new InvalidOperationException("OpenHarmony export failed.");
+            var leaked = report.packedAssets.SelectMany(p => p.contents).Select(c => c.sourceAssetPath)
+                .Where(p => !string.IsNullOrEmpty(p) && p.StartsWith(Source, StringComparison.Ordinal) &&
+                    !Boot.Any(b => p.StartsWith(Source + "LovePlusDemo/" + b, StringComparison.Ordinal))).ToArray();
+            if (leaked.Length > 0)
+                throw new InvalidOperationException("External resource leaked into OpenHarmony: " + string.Join(", ", leaked.Take(10)));
+            LovePlusHarmonyExport.Install(output, "tools/openharmony/LovePlusHost.ets");
+            Debug.Log("LOVEPLUS_OPENHARMONY_EXPORT_OK: " + Path.GetFullPath(output));
+        }
+#endif
+
         public static void BuildApkFromCommandLine()
         {
             if (!File.Exists("Assets/Plugins/Android/arm64-v8a/libloveplus_vorbis.so"))

@@ -122,7 +122,7 @@ namespace LovePlus.Demo
 
         private void PlayLoverSettingsTransition(GameObject page, LovePlusPersistentSession owner, Action apply)
         {
-            var transition = canvas.GetComponent<LovePlusScreenTransition>() ?? canvas.gameObject.AddComponent<LovePlusScreenTransition>();
+            var transition = LovePlusScreenTransition.ForCanvas(canvas);
             transition.Play(() =>
             {
                 if (page != null && page.activeInHierarchy && ReferenceEquals(loverInventoryRoot, page) &&

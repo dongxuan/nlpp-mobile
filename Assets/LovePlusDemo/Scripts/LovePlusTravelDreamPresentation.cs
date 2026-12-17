@@ -254,7 +254,7 @@ namespace LovePlus.Demo
             var rect = (RectTransform)blowButton.transform;
             var rootCanvas = aperture.GetComponentInParent<Canvas>()?.rootCanvas;
             var canvasHeight = rootCanvas != null ? ((RectTransform)rootCanvas.transform).rect.height : aperture.rect.height;
-            var bottomSafe = Screen.height > 0 ? Screen.safeArea.yMin * canvasHeight / Screen.height : 0f;
+            var bottomSafe = Screen.height > 0 ? LovePlusSafeArea.ContentSafeArea.yMin * canvasHeight / Screen.height : 0f;
             var controlScale = Mathf.Clamp(aperture.rect.width / 240f, 0.85f, 1.8f);
             rect.localScale = Vector3.one * controlScale;
             rect.anchoredPosition = new Vector2(0f, bottomSafe + 18f * controlScale);

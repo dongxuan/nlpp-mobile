@@ -197,7 +197,7 @@ namespace LovePlus.Demo
                 var parentEdgeY = useTopEdge ? parent.rect.yMax : parent.rect.yMin;
                 return inParent.y - parentEdgeY;
             }
-            var rootCanvas = secondaryViewport.GetComponentInParent<Canvas>()?.rootCanvas;
+            var rootCanvas = LovePlusSafeArea.ContentCanvasFor(secondaryViewport);
             var canvasRect = rootCanvas != null ? rootCanvas.transform as RectTransform : null;
             if (canvasRect == null || canvasRect == parent) return 0f;
             var canvasEdgeLocal = new Vector3(0f, useTopEdge ? canvasRect.rect.yMax : canvasRect.rect.yMin, 0f);
