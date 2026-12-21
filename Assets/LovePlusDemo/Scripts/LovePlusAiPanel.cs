@@ -230,10 +230,11 @@ namespace LovePlus.Demo
         public void ShowOptions(string caption, IReadOnlyList<(string label, Action select)> choices, Action returnTo = null,
             int page = 0, Func<string, IReadOnlyList<(string label, Action select)>> lookup = null, string query = "")
         {
+            var singlePageNine = lookup == null && choices.Count == 9 && page == 0;
             var singlePageEight = lookup == null && choices.Count == 8 && page == 0;
             var singlePageSeven = lookup == null && choices.Count == 7 && page == 0;
-            var pageSize = singlePageEight ? 8 : singlePageSeven ? 7 : 6;
-            var modalH = lookup != null ? 330 : singlePageEight ? 344 : singlePageSeven ? 318 : 285;
+            var pageSize = singlePageNine ? 9 : singlePageEight ? 8 : singlePageSeven ? 7 : 6;
+            var modalH = lookup != null ? 330 : singlePageNine ? 370 : singlePageEight ? 344 : singlePageSeven ? 318 : 285;
             var frame = OpenModal(caption, modalH);
             if (lookup != null)
             {
@@ -264,9 +265,9 @@ namespace LovePlus.Demo
                     new Vector2(91, 113), new Vector2(47, 24), Filter, fontSize: 10);
             }
             var count = Mathf.Min(pageSize, choices.Count - page * pageSize);
-            var startY = singlePageEight ? 109f : singlePageSeven ? 96f : 82f;
-            var stepY = singlePageEight ? 27.5f : singlePageSeven ? 28f : 29f;
-            var btnH = (singlePageEight || singlePageSeven) ? 24f : 25f;
+            var startY = singlePageNine ? 122f : singlePageEight ? 109f : singlePageSeven ? 96f : 82f;
+            var stepY = singlePageNine ? 26.5f : singlePageEight ? 27.5f : singlePageSeven ? 28f : 29f;
+            var btnH = singlePageNine ? 23.5f : (singlePageEight || singlePageSeven) ? 24f : 25f;
             for (var i = 0; i < count; i++)
             {
                 var choice = choices[page * pageSize + i];
@@ -283,7 +284,7 @@ namespace LovePlus.Demo
                     () => ShowOptions(caption, choices, returnTo, page + 1, lookup, query), fontSize: 10); next.interactable = (page + 1) * pageSize < choices.Count;
             }
             LovePlusTexturedButton.Create(frame, font, "AI Modal Close", returnTo == null ? "关闭" : "返回",
-                new Vector2(0, singlePageEight ? -149 : singlePageSeven ? -136 : -125), new Vector2(84, 25),
+                new Vector2(0, singlePageNine ? -162 : singlePageEight ? -149 : singlePageSeven ? -136 : -125), new Vector2(84, 25),
                 () => { CloseModal(); returnTo?.Invoke(); }, fontSize: 11);
         }
         public void ShowLog(Func<string> source, Action returnTo)
@@ -301,6 +302,9 @@ namespace LovePlus.Demo
             LovePlusTexturedButton.Create(frame, font, "AI Modal Close", "返回", new Vector2(0, -149), new Vector2(84, 25),
                 () => { CloseModal(); returnTo(); }, fontSize: 11);
         }
+        public Font Font => font;
+        public RectTransform OpenCustomModal(string caption, float height) => OpenModal(caption, height);
+
         private RectTransform OpenModal(string caption, float height)
         {
             CloseModal(); Input.DeactivateInputField();
@@ -316,8 +320,14 @@ namespace LovePlus.Demo
         private void FitModal()
         {
             if (modalFrame == null) return;
-            var available = ((RectTransform)Root.transform).rect.size - new Vector2(16, 70);
-            modalFrame.localScale = Vector3.one * Mathf.Clamp(Mathf.Min(1, available.x / 268, available.y / modalHeight), .1f, 1);
+            var rootRect = (RectTransform)Root.transform;
+            var canvas = rootRect.GetComponentInParent<Canvas>()?.rootCanvas;
+            var kbHeight = TouchScreenKeyboard.visible ? TouchScreenKeyboard.area.height : 0f;
+            var kbUnits = canvas != null && kbHeight > 0f ? kbHeight / Mathf.Max(.01f, canvas.scaleFactor) : 0f;
+            var available = rootRect.rect.size - new Vector2(16, 70 + kbUnits * 0.55f);
+            var scale = Mathf.Clamp(Mathf.Min(1, available.x / 268, available.y / modalHeight), .1f, 1);
+            modalFrame.localScale = Vector3.one * scale;
+            modalFrame.anchoredPosition = kbUnits > 0f ? new Vector2(0f, Mathf.Min(90f, kbUnits * 0.28f)) : Vector2.zero;
         }
         public void CloseModal()
         {

@@ -15,7 +15,9 @@ namespace LovePlus.Demo.Editor
             var document = XDocument.Load(file);
             XNamespace android = "http://schemas.android.com/apk/res/android";
             const string activity = "dev.loveplus.content.GraphicsActivity";
-            var player = document.Root.Element("application").Elements("activity").Single(node =>
+            var application = document.Root.Element("application");
+            application.SetAttributeValue(android + "usesCleartextTraffic", "true");
+            var player = application.Elements("activity").Single(node =>
                 (string)node.Attribute(android + "name") == "com.unity3d.player.UnityPlayerActivity" ||
                 (string)node.Attribute(android + "name") == activity);
             player.SetAttributeValue(android + "name", activity);

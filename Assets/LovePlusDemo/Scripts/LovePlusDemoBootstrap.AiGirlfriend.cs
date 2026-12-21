@@ -29,6 +29,7 @@ namespace LovePlus.Demo
         private CancellationTokenSource aiTurn;
         private int aiGirl, aiGeneration;
         private bool aiReady, aiOldLipEnabled;
+        private string aiStartupConfigWarning;
         private LovePlusVoiceLipSync aiOriginalLip;
 
         private DateTime CurrentAiEffectiveClock =>
@@ -80,14 +81,26 @@ namespace LovePlus.Demo
                 if (scenarioFashionSession?.IsActive == true) scenarioFashionSession.SetMouthOpenType(value);
             });
             RefreshScenarioChromeVisibility();
+            aiSettings = LovePlusAiSettings.LoadForRuntime(out aiStartupConfigWarning, out var configReason);
+            aiDiagnostics = new LovePlusAiDiagnostics(aiSettings.chat?.api_key, aiSettings.speech?.api_key,
+                aiSettings.speech?.secret_id, aiSettings.speech?.secret_key, aiSettings.speech?.session_token);
+            if (!string.IsNullOrEmpty(configReason))
+            {
+                aiDiagnostics.Add("配置加载回退", new { reason = configReason, mode = aiSettings.mode });
+                Debug.LogWarning("LOVEPLUS_AI_CONFIG_FALLBACK: " + configReason);
+            }
             try
             {
-                aiSettings = LovePlusAiSettings.Load();
-                aiDiagnostics = new LovePlusAiDiagnostics(aiSettings.chat.api_key, aiSettings.speech.api_key,
-                    aiSettings.speech.secret_id, aiSettings.speech.secret_key, aiSettings.speech.session_token);
                 aiServices = new LovePlusAiServices(aiSettings, aiDiagnostics);
             }
-            catch (Exception) { aiPanel.SetStatus("本地配置有误，请修正后重新进入"); return; }
+            catch (Exception e)
+            {
+                aiSettings.mode = "offline";
+                if (aiSettings.speech != null) aiSettings.speech.enabled = false;
+                aiStartupConfigWarning ??= "语音或模型服务协议未就绪，已回退离线模式（可在配置中修正）";
+                aiDiagnostics.Add("服务初始化回退", new { error = e.GetType().Name });
+                aiServices = new LovePlusAiServices(aiSettings, aiDiagnostics);
+            }
             _ = PrepareAiGirlAsync(++aiGeneration);
         }
 
@@ -226,7 +239,16 @@ namespace LovePlus.Demo
                 aiPanel.ResetConversation(openingGreeting);
                 aiMood.ApplyTurn(aiRoutine.InitialMood, aiRoutine.InitialMoodIntensity,
                     aiRoutine.WelcomeExpression, "idle", Time.realtimeSinceStartupAsDouble);
-                aiReady = true; aiPanel.SetReady(true); aiPanel.SetStatus(AiReadyStatus);
+                aiReady = true; aiPanel.SetReady(true);
+                if (!string.IsNullOrEmpty(aiStartupConfigWarning))
+                {
+                    aiPanel.SetStatus(aiStartupConfigWarning);
+                    aiStartupConfigWarning = null;
+                }
+                else
+                {
+                    aiPanel.SetStatus(AiReadyStatus);
+                }
                 if (!SetAiExpression(aiRoutine.WelcomeExpression, "作息问候", 2.1, 0.58f, 340f, useAfterglow: false))
                     SetAiExpression("neutral", "房间准备", 0, 0.50f, 300f);
                 StartOrRefreshAiRoomBgm();
@@ -346,16 +368,21 @@ namespace LovePlus.Demo
                 LovePlusAiSpeechAudio firstSpeech = null;
                 Task<LovePlusAiSpeechAudio> afterSpeechTask = null;
                 LovePlusAiServiceException speechError = null;
+                using var ttsGate = new SemaphoreSlim(MaxInFlightAiTtsRequests, MaxInFlightAiTtsRequests);
 
                 if (willSpeak)
                 {
                     panel.SetStatus("正在准备语音……");
-                    // Kick off follow-up showcase TTS in parallel if a wardrobe change will follow.
-                    if (wardrobePlan.HasChanges && !string.IsNullOrWhiteSpace(effectiveWardrobe?.after_text_ja))
-                        afterSpeechTask = TrySynthesizeOptionalAsync(aiGirl, effectiveWardrobe.after_text_ja, turn.Token);
-
                     speechChunks = LovePlusAiLipSyncTrack.SplitJapaneseSentences(reply.text_ja);
-                    speechTasks = StartPipelinedAiSpeechSynthesis(speechChunks, reply.text_ja, turn.Token);
+                    speechTasks = StartPipelinedAiSpeechSynthesis(speechChunks, reply.text_ja, ttsGate, turn.Token);
+                    // Queue follow-up showcase TTS behind the 2-in-flight semaphore so primary chunks always take priority!
+                    if (wardrobePlan.HasChanges && !string.IsNullOrWhiteSpace(effectiveWardrobe?.after_text_ja))
+                    {
+                        var afterChunks = LovePlusAiLipSyncTrack.SplitJapaneseSentences(effectiveWardrobe.after_text_ja);
+                        if (afterChunks.Count > 0)
+                            afterSpeechTask = SynthesizeGatedAsync(aiGirl, afterChunks[0], ttsGate, required: false, turn.Token);
+                    }
+
                     if (speechTasks.Length > 0)
                     {
                         try
@@ -643,6 +670,7 @@ namespace LovePlus.Demo
         private void CancelAiTurn()
         {
             var retired = aiTurn; aiTurn = null; retired?.Cancel();
+            CancelAiTtsPreviewRequest();
             aiVoiceTranscribeCts?.Cancel();
             if (aiVoiceInput?.IsRecording == true) aiVoiceInput.StopAndClassify();
             aiConversation?.Cancel(); aiAudio?.Stop();
@@ -793,7 +821,7 @@ namespace LovePlus.Demo
             if (LovePlusNavigationInput.BackPressed)
             {
                 if (aiPanel.IsImmersionHidden) aiPanel.SetImmersionHidden(false);
-                else if (aiPanel.HasModal) aiPanel.CloseModal();
+                else if (aiPanel.HasModal) { CancelAiTtsPreviewRequest(); aiPanel.CloseModal(); }
                 else ExitAiGirlfriend();
             }
         }
@@ -804,6 +832,7 @@ namespace LovePlus.Demo
         {
             if (aiPanel == null) return;
             ++aiGeneration; aiReady = false; CancelAiTurn();
+            StopAiTtsSettingsState();
             StopAiRoomBgm();
             StopAiGyroParallax();
             aiVoiceTranscribeCts?.Cancel(); aiVoiceTranscribeCts = null;
@@ -820,6 +849,7 @@ namespace LovePlus.Demo
             aiPanel.Dispose(); aiPanel = null;
             if (aiOriginalLip != null) aiOriginalLip.enabled = aiOldLipEnabled;
             aiOriginalLip = null; aiSettings = null; aiServices = null; aiSnapshot = null;
+            aiStartupConfigWarning = null;
             aiDiagnostics = null; aiFace = null; aiOriginalOutfit = null; aiOriginalAppearance = null;
             aiClothOverride = null; aiHairOverride = null; aiHairColorOverride = null;
             aiRoutineClothSelector = null; aiRoutine = null; aiLastRoomTimeBucket = -1;

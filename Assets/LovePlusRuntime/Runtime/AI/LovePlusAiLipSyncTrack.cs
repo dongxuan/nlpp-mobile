@@ -93,13 +93,16 @@ namespace LovePlus.AI
         }
 
         /// <summary>
-        /// Splits Japanese spoken text into at most 2–3 natural sentence chunks so the first short
-        /// sentence can begin TTS playback immediately while remaining sentences synthesize in parallel.
+        /// Splits Japanese spoken text into natural sentence chunks (each guaranteed 1..160 speakable chars,
+        /// free of unpaired surrogates or "&lt;|") so the first short sentence can begin TTS playback immediately
+        /// while remaining sentences prefetch in order.
         /// </summary>
         public static IReadOnlyList<string> SplitJapaneseSentences(string textJa)
         {
+            const int maxChunkLen = 160;
             if (string.IsNullOrWhiteSpace(textJa)) return Array.Empty<string>();
-            var trimmed = textJa.Trim();
+            var trimmed = SanitizeSpeechInput(textJa);
+            if (!ContainsSpeakableChar(trimmed)) return Array.Empty<string>();
             if (trimmed.Length <= 18) return new[] { trimmed };
 
             var raw = new List<string>();
@@ -127,15 +130,15 @@ namespace LovePlus.AI
                 if (rest.Length > 0) raw.Add(rest);
             }
 
-            if (raw.Count <= 1) return new[] { trimmed };
+            if (raw.Count == 0) return Array.Empty<string>();
 
-            // Merge tiny 1–3 char interjections into the following sentence, and cap total chunks at 3.
+            // Merge tiny 1–4 char interjections or pure-punctuation fragments into neighbors when <= 160 chars.
             var merged = new List<string>();
             var carry = "";
             foreach (var part in raw)
             {
                 var candidate = carry.Length == 0 ? part : carry + part;
-                if (candidate.Length < 5)
+                if ((candidate.Length < 5 || !ContainsSpeakableChar(candidate)) && candidate.Length < maxChunkLen)
                 {
                     carry = candidate;
                 }
@@ -147,16 +150,105 @@ namespace LovePlus.AI
             }
             if (carry.Length > 0)
             {
-                if (merged.Count > 0) merged[merged.Count - 1] += carry;
-                else merged.Add(carry);
+                if (merged.Count > 0 && merged[merged.Count - 1].Length + carry.Length <= maxChunkLen)
+                    merged[merged.Count - 1] += carry;
+                else if (ContainsSpeakableChar(carry))
+                    merged.Add(carry);
             }
 
-            while (merged.Count > 3)
+            // Cap chunk count at 3 when merging does not exceed the 160-character single-request limit.
+            while (merged.Count > 3 &&
+                   merged[merged.Count - 2].Length + merged[merged.Count - 1].Length <= maxChunkLen)
             {
                 merged[merged.Count - 2] += merged[merged.Count - 1];
                 merged.RemoveAt(merged.Count - 1);
             }
-            return merged;
+
+            // Split any single chunk > 160 characters along secondary Japanese punctuation or safe boundaries.
+            var bounded = new List<string>(merged.Count);
+            foreach (var item in merged)
+            {
+                if (item.Length <= maxChunkLen)
+                {
+                    if (ContainsSpeakableChar(item)) bounded.Add(item);
+                    continue;
+                }
+                SplitOverlongSpeechChunk(item, maxChunkLen, bounded);
+            }
+            return bounded;
+        }
+
+        private static string SanitizeSpeechInput(string raw)
+        {
+            var sb = new System.Text.StringBuilder(raw.Length);
+            for (var i = 0; i < raw.Length; i++)
+            {
+                var ch = raw[i];
+                if (char.IsHighSurrogate(ch))
+                {
+                    if (i + 1 < raw.Length && char.IsLowSurrogate(raw[i + 1]))
+                    {
+                        sb.Append(ch);
+                        sb.Append(raw[++i]);
+                    }
+                    continue;
+                }
+                if (char.IsLowSurrogate(ch)) continue;
+                if (ch == '<' && i + 1 < raw.Length && raw[i + 1] == '|')
+                {
+                    sb.Append("< ");
+                    continue;
+                }
+                sb.Append(ch);
+            }
+            return sb.ToString().Trim();
+        }
+
+        private static bool ContainsSpeakableChar(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return false;
+            foreach (var ch in text)
+            {
+                if (char.IsLetterOrDigit(ch) ||
+                    (ch >= '\u3041' && ch <= '\u3096') ||
+                    (ch >= '\u30A1' && ch <= '\u30FA') ||
+                    (ch >= '\u4E00' && ch <= '\u9FFF') ||
+                    (ch >= '\uFF66' && ch <= '\uFF9D'))
+                    return true;
+            }
+            return false;
+        }
+
+        private static void SplitOverlongSpeechChunk(string text, int maxLen, List<string> output)
+        {
+            var pos = 0;
+            while (pos < text.Length)
+            {
+                var remaining = text.Length - pos;
+                if (remaining <= maxLen)
+                {
+                    var tail = text.Substring(pos).Trim();
+                    if (ContainsSpeakableChar(tail)) output.Add(tail);
+                    break;
+                }
+                var windowEnd = pos + maxLen;
+                if (char.IsHighSurrogate(text[windowEnd - 1])) windowEnd--;
+                var splitAt = -1;
+                for (var i = windowEnd - 1; i >= pos + 24; i--)
+                {
+                    var c = text[i];
+                    if (c == '、' || c == '，' || c == ',' || c == '…' || c == '；' || c == ';' ||
+                        c == '：' || c == ':' || c == '」' || c == '』' || c == '　' || c == ' ')
+                    {
+                        splitAt = i + 1;
+                        break;
+                    }
+                }
+                if (splitAt <= pos) splitAt = windowEnd;
+                var piece = text.Substring(pos, splitAt - pos).Trim();
+                if (ContainsSpeakableChar(piece)) output.Add(piece);
+                pos = splitAt;
+            }
         }
 
         private void BuildPureAmplitudeTrack(double[] levels, double reference)

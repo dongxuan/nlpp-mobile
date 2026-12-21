@@ -35,7 +35,7 @@ namespace LovePlus.Demo
                 case "tencent-mps-tc3":
                 case "tencent-mps": speech = new LovePlusTencentMpsSpeech(settings.speech, diagnostics); break;
                 case "volcengine-http-pcm": speech = new LovePlusVolcengineSpeech(settings.speech); break;
-                case "openai-speech": speech = new LovePlusOpenAiSpeech(settings.speech); break;
+                case "openai-speech": speech = new LovePlusOpenAiSpeech(settings.speech, diagnostics); break;
                 default: throw new InvalidOperationException("尚未安装该语音服务的协议适配器。");
             }
         }
@@ -116,20 +116,6 @@ namespace LovePlus.Demo
         }
     }
 
-    internal sealed class LovePlusOpenAiSpeech : ILovePlusAiSpeech
-    {
-        private readonly LovePlusAiSpeechSettings settings;
-        public LovePlusOpenAiSpeech(LovePlusAiSpeechSettings settings) { this.settings = settings; }
-        public async Task<LovePlusAiSpeechAudio> SynthesizeAsync(int girl, string text, CancellationToken cancellation)
-        {
-            var body = new JObject { ["model"] = settings.model, ["input"] = text,
-                ["voice"] = settings.voice_ids[girl], ["response_format"] = "pcm" };
-            var bytes = await LovePlusAiHttp.Post(settings.endpoint, body, LovePlusAiHttp.Bearer(settings.api_key), cancellation, settings.timeout_seconds);
-            try { return new LovePlusAiSpeechAudio(LovePlusAiServices.DecodePcm(bytes)); }
-            catch { throw new LovePlusAiServiceException("语音合成未完成，文字回复已保留。"); }
-        }
-    }
-
     internal sealed class LovePlusVolcengineSpeech : ILovePlusAiSpeech
     {
         private readonly LovePlusAiSpeechSettings settings;
@@ -170,12 +156,29 @@ namespace LovePlus.Demo
         }
     }
 
+    internal readonly struct LovePlusAiHttpResponse
+    {
+        public readonly long StatusCode;
+        public readonly byte[] Body;
+        public readonly Dictionary<string, string> Headers;
+        public readonly bool IsNetworkError;
+
+        public LovePlusAiHttpResponse(long statusCode, byte[] body, Dictionary<string, string> headers, bool isNetworkError)
+        {
+            StatusCode = statusCode;
+            Body = body;
+            Headers = headers;
+            IsNetworkError = isNetworkError;
+        }
+    }
+
     internal static class LovePlusAiHttp
     {
         public static Dictionary<string, string> Bearer(string key)
         {
             var headers = new Dictionary<string, string>();
-            if (!string.IsNullOrWhiteSpace(key)) headers["Authorization"] = "Bearer " + key;
+            var normalized = LovePlusOpenAiSpeech.NormalizeApiKey(key);
+            if (!string.IsNullOrWhiteSpace(normalized)) headers["Authorization"] = "Bearer " + normalized;
             return headers;
         }
         public static Task<byte[]> Post(string url, JObject body, Dictionary<string, string> headers, CancellationToken cancellation,
@@ -183,13 +186,30 @@ namespace LovePlus.Demo
         public static async Task<byte[]> PostBytes(string url, byte[] payload, Dictionary<string, string> headers, CancellationToken cancellation,
             int timeoutSeconds = 45)
         {
+            var resp = await SendRawAsync("POST", url, payload, headers, cancellation, timeoutSeconds);
+            // Never include remote bodies/errors: they may echo credentials or private text.
+            if (resp.IsNetworkError || resp.StatusCode < 200 || resp.StatusCode >= 300)
+                throw new LovePlusAiServiceException("请求失败（HTTP " + resp.StatusCode + "），请检查网络及本地配置。");
+            return resp.Body;
+        }
+        public static async Task<LovePlusAiHttpResponse> SendRawAsync(string method, string url, byte[] payload,
+            Dictionary<string, string> headers, CancellationToken cancellation, int timeoutSeconds = 45)
+        {
             cancellation.ThrowIfCancellationRequested();
-            using var request = new UnityWebRequest(url, "POST") {
-                uploadHandler = new UploadHandlerRaw(payload),
-                downloadHandler = new DownloadHandlerBuffer(), timeout = timeoutSeconds
+            // Defense-in-depth: even with Android cleartext enabled for LAN TTS, public internet hosts remain HTTPS-only.
+            LovePlusOpenAiSpeech.ValidateEndpointUri(url);
+            using var request = new UnityWebRequest(url, method)
+            {
+                uploadHandler = payload != null ? new UploadHandlerRaw(payload) : null,
+                downloadHandler = new DownloadHandlerBuffer(),
+                timeout = timeoutSeconds,
+                // Never forward Authorization headers across cross-host redirects.
+                redirectLimit = 0
             };
-            request.SetRequestHeader("Content-Type", "application/json");
-            foreach (var header in headers) request.SetRequestHeader(header.Key, header.Value);
+            if (payload != null)
+                request.SetRequestHeader("Content-Type", "application/json");
+            if (headers != null)
+                foreach (var header in headers) request.SetRequestHeader(header.Key, header.Value);
             var operation = request.SendWebRequest();
             while (!operation.isDone)
             {
@@ -199,10 +219,9 @@ namespace LovePlus.Demo
             }
             cancellation.ThrowIfCancellationRequested();
             if (request.downloadedBytes > 12 * 1024 * 1024) throw new LovePlusAiServiceException("服务返回内容过大，请重试。");
-            // Never include remote bodies/errors: they may echo credentials or private text.
-            if (request.result != UnityWebRequest.Result.Success)
-                throw new LovePlusAiServiceException("请求失败（HTTP " + request.responseCode + "），请检查网络及本地配置。");
-            return request.downloadHandler.data;
+            var isNetError = request.result == UnityWebRequest.Result.ConnectionError;
+            var respHeaders = request.GetResponseHeaders() ?? new Dictionary<string, string>();
+            return new LovePlusAiHttpResponse(request.responseCode, request.downloadHandler?.data ?? Array.Empty<byte>(), respHeaders, isNetError);
         }
     }
 }

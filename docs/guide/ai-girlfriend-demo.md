@@ -39,7 +39,29 @@ Chat Completions 适配器发送最近 12 轮成功对话，单次输入最多 3
 
 ## 语音合成与按住说话 / 吹气互动
 
-语音合成支持 `volcengine-http-pcm`（配置资源 ID、音色与 Key）、`openai-speech`（完整 endpoint、模型、音色与 Key，24kHz 单声道 PCM）以及 `tencent-mps`（TC3 签名和 WAV 数据）。长回复自动通过 `LovePlusAiLipSyncTrack.SplitJapaneseSentences` 切分为 1～3 个自然日语句段并发流水线合成：首句音频返回后即刻同步触发台词、表情、动作与开口说话，后续句段在后台并行合成无缝衔接，大幅降低首字开口延迟。AI 房间独立使用 `LovePlusAiLipSyncTrack` 结合日语朗读文本 `text_ja` 的音拍元音（`あ/い/う/え/お` 对应口型 `1..5`，促音/拨音/双唇音与停顿闭合为 `0`）及实际发声能量包络驱动口型，退出时恢复原版游戏的 `LovePlusVoiceLipSync`，不影响原版剧情语音口型。
+语音合成支持 `openai-speech`（自托管三角色日语 GPT-SoVITS 服务或兼容的 24kHz 单声道 s16le PCM 接口）、`volcengine-http-pcm`（配置资源 ID、音色与 Key）以及 `tencent-mps`（TC3 签名和 WAV 数据）。
+
+### 游戏内「语音服务设置（三角色日语 TTS）」
+
+在 Android / 桌面端进入 `通信 → 配置 → 语音服务设置`，无需连接 USB 或手动编辑 `config.local.json`，即可直接在界面内完成配置、连通性验证、试听与保存：
+
+- **预填与密钥保护**：默认模型为 `gpt-sovits-v2proplus-ja-90m`，三角色音色自动映射为 `["manaka", "rinko", "nene"]`；地址支持公网 `https://` 及局域网/私网 `http://`（`192.168/16`、`10/8`、`172.16–31/12`、`100.64/10`、本机回环与 `.local`，公网域名与公网 IP 仍强制 HTTPS）；密钥输入框采用密码掩码，只需粘贴密钥正文（代码自动去重并添加单次 `Bearer` 前缀），禁止跨主机重定向转发授权头。
+- **连通性测试与参考音色选择**：「测试连接」依次调用无鉴权 `GET /health`、带鉴权 `GET /voices` 与 `GET /references`，校验模型与三角色音色并拉取各角色可用 `reference_id` 列表（切换角色自动隔离参考 ID）。
+- **独立试听、容错加载与热生效**：「试听语音」直接调用 `POST /v1/audio/speech` 合成当前选中角色的日语问候并驱动口型播放（即使尚未配置聊天模型、处于 `offline` 模式也可独立试听）；「保存并生效」采用无损合并写入 `config.local.json`（若 Android FUSE 权限锁死 `config.local.json` 则自动自愈写入应用自有 `config.app.json`，且启动容错加载绝不阻断 3D 房间渲染），完整保留已有 `chat` 与语音识别 `secret_id` / `secret_key` / `session_token` 字段（留空密钥时不覆盖同主机已存密钥，也不会串用其他服务的密钥），保存后即时重建语音服务生效。
+
+```json
+{
+  "enabled": true,
+  "protocol": "openai-speech",
+  "endpoint": "https://your-tts-service.example/v1/audio/speech",
+  "model": "gpt-sovits-v2proplus-ja-90m",
+  "api_key": "",
+  "voice_ids": ["manaka", "rinko", "nene"],
+  "timeout_seconds": 120
+}
+```
+
+长回复自动通过 `LovePlusAiLipSyncTrack.SplitJapaneseSentences` 切分为每段不超过 160 字符的自然日语句段（自动过滤纯标点与非法序列），客户端限制最多 **2 个在途合成请求**（首句先播、后句后台预取，遇到 `429` 队列繁忙自动短暂退避并最多重试一次）；仅在 HTTP `200` 且格式校验通过时解码 24kHz 16-bit 小端单声道 PCM（拒绝将 WAV 头或错误文本当作 PCM 播放）。AI 房间独立使用 `LovePlusAiLipSyncTrack` 结合日语朗读文本 `text_ja` 的音拍元音（`あ/い/う/え/お` 对应口型 `1..5`，促音/拨音/双唇音与停顿闭合为 `0`）及实际发声能量包络驱动口型，退出时恢复原版游戏的 `LovePlusVoiceLipSync`，不影响原版剧情语音口型。
 
 输入框左侧提供按住说话「语音」键（`LovePlusAiVoiceInput`）：
 - **3DS 麦克风吹气互动**：本地声学湍流检测自动区分宽频气流（对着麦克风轻吹一口气）与人声元音谐波，无需联网即可即时触发角色脸红捂脸/害羞语音反应。

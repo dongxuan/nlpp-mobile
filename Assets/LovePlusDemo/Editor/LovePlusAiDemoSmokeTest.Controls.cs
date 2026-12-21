@@ -107,6 +107,15 @@ namespace LovePlus.Demo.Editor
                 Need(panel.Root.GetComponentsInChildren<Text>().Single(t => t.name == "AI Log Details").text.Contains("当前 L+ 作息"),
                     "L+ routine and memory inspector did not render.");
                 panel.CloseModal();
+                // Verify 9th option (In-app 3-heroine Japanese TTS Studio settings modal).
+                Click(panel, "AI Settings"); Click(panel, "AI Option 8");
+                var keyField = panel.Root.GetComponentsInChildren<InputField>().Single(f => f.name == "AI TTS Key");
+                var modelField = panel.Root.GetComponentsInChildren<InputField>().Single(f => f.name == "AI TTS Model");
+                Need(keyField.contentType == InputField.ContentType.Password &&
+                    modelField.text == LovePlusOpenAiSpeech.DefaultModel,
+                    "In-app TTS settings modal did not mask key input or prefill default GPT-SoVITS model.");
+                Capture("controls-" + heroine + "-tts-settings", 720, 1600);
+                panel.CloseModal();
                 Invoke("PlayAiMotion", "motion_0594", true, (uint?)420u);
                 var camera = Get<LovePlusCameraPresentationController>("cameraPresentation");
                 Need(!(bool)camera.GetType().GetField("aiActionFraming", Private).GetValue(camera),

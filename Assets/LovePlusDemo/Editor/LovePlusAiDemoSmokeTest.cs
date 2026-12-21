@@ -23,7 +23,7 @@ namespace LovePlus.Demo.Editor
         {
             try
             {
-                SpeechContracts();
+                await SpeechContractsAsync();
                 MoodContracts();
                 await PerformanceCatalogContracts();
                 WardrobeCatalogContracts();

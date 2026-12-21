@@ -256,6 +256,9 @@ namespace LovePlus.Demo.Editor
             // Reuse verified player configuration without rebuilding or overwriting source assets.
             LovePlusDemoBuilder.ApplyPlayerSettings();
             LovePlusDemoBuilder.ApplyAndroidDevelopmentSettings();
+            // Private LAN / loopback HTTP endpoints (e.g. local self-hosted TTS) require cleartext transport;
+            // public internet hosts are still strictly restricted to HTTPS by LovePlusAiSettings / LovePlusOpenAiSpeech.
+            PlayerSettings.insecureHttpOption = InsecureHttpOption.AlwaysAllowed;
             var development = Environment.GetEnvironmentVariable("LOVEPLUS_RELEASE_DEVELOPMENT") == "1";
             PlayerSettings.SetIl2CppCompilerConfiguration(BuildTargetGroup.Android,
                 development ? Il2CppCompilerConfiguration.Debug : Il2CppCompilerConfiguration.Release);

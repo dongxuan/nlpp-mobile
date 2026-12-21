@@ -394,11 +394,14 @@ namespace LovePlus.Demo
             aiGyroSmoothedAngles = Vector2.zero;
         }
 
-        // --- 5. Pipelined Sentence-Level First-Clause TTS ---
+        // --- 5. Pipelined Sentence-Level First-Clause TTS (Max 2 In-Flight Requests) ---
+
+        private const int MaxInFlightAiTtsRequests = 2;
 
         private Task<LovePlusAiSpeechAudio>[] StartPipelinedAiSpeechSynthesis(
             IReadOnlyList<string> chunks,
             string fullTextJa,
+            SemaphoreSlim gate,
             CancellationToken token)
         {
             if (chunks == null || chunks.Count == 0) return Array.Empty<Task<LovePlusAiSpeechAudio>>();
@@ -407,14 +410,34 @@ namespace LovePlus.Demo
                 using var sha = System.Security.Cryptography.SHA256.Create();
                 var fullHash = BitConverter.ToString(sha.ComputeHash(System.Text.Encoding.UTF8.GetBytes(fullTextJa)))
                     .Replace("-", "").ToLowerInvariant();
-                aiDiagnostics?.Add("分句流水线语音合成", new { chunks = chunks.Count, text_sha256 = fullHash });
+                aiDiagnostics?.Add("分句流水线语音合成", new { chunks = chunks.Count, max_inflight = MaxInFlightAiTtsRequests, text_sha256 = fullHash });
             }
             var tasks = new Task<LovePlusAiSpeechAudio>[chunks.Count];
-            // Launch first sentence as primary, and pipeline subsequent sentences concurrently!
-            tasks[0] = aiServices.SynthesizeAsync(aiGirl, chunks[0], token);
+            // Launch first sentence as primary, and pipeline subsequent sentences with at most 2 in-flight requests.
+            tasks[0] = SynthesizeGatedAsync(aiGirl, chunks[0], gate, required: true, token);
             for (var i = 1; i < chunks.Count; i++)
-                tasks[i] = TrySynthesizeOptionalAsync(aiGirl, chunks[i], token);
+                tasks[i] = SynthesizeGatedAsync(aiGirl, chunks[i], gate, required: false, token);
             return tasks;
+        }
+
+        private async Task<LovePlusAiSpeechAudio> SynthesizeGatedAsync(
+            int girl,
+            string textJa,
+            SemaphoreSlim gate,
+            bool required,
+            CancellationToken token)
+        {
+            await gate.WaitAsync(token);
+            try
+            {
+                return required
+                    ? await aiServices.SynthesizeAsync(girl, textJa, token)
+                    : await TrySynthesizeOptionalAsync(girl, textJa, token);
+            }
+            finally
+            {
+                gate.Release();
+            }
         }
 
         private async Task PlayPipelinedAiSpeechAsync(

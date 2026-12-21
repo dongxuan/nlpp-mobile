@@ -133,7 +133,8 @@ namespace LovePlus.Demo
                 ("发型与发色 · " + ShortMenuValue(CurrentAiHairLabel(), 8), ShowAiHairMenu),
                 ("日志信息（心情：" + aiMood.DisplayName + "）", () => aiPanel.ShowLog(() => aiDiagnostics?.Text ?? "暂无日志", ShowAiConfiguration)),
                 ("作息与沉浸 · " + ShortMenuValue(routineTag, 7), ShowAiRoutineAndMemoryMenu),
-                ("切换地点 · " + ShortMenuValue(CurrentAiSceneSpot.Title, 7), ShowAiScenesMenu)
+                ("切换地点 · " + ShortMenuValue(CurrentAiSceneSpot.Title, 7), ShowAiScenesMenu),
+                ("语音服务设置 · " + AiTtsMenuBadge, OpenAiTtsSettingsFromMenu)
             };
             aiPanel.ShowOptions("AI 配置", options);
         }
