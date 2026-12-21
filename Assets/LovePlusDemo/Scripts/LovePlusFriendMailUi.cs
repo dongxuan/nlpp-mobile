@@ -92,10 +92,15 @@ namespace LovePlus.Demo
             catalog = sharedCatalog;
         }
 
+        internal Action CompanionMail;
+        internal bool CompanionUnread;
+        internal string CompanionCallingName(int girl) => CallingName(girl);
+
         public void BindSession(LovePlusPersistentSession owner)
         {
             if (owner == null) throw new ArgumentNullException(nameof(owner));
             if (ReferenceEquals(session, owner)) return;
+            CompanionMail = null;
             ClearOverlay();
             pendingOperation = null;
             dayEndExitOverride = null;
@@ -370,7 +375,8 @@ namespace LovePlus.Demo
                 case Page.Menu:
                 {
                     const float rowSpacing = LovePlusTelephoneMenuFrame.DefaultHeight;
-                    var writeY = IsLover ? 0 : 30 - rowSpacing / 2;
+                    var companion = IsLover && CompanionMail != null;
+                    var writeY = IsLover ? (companion ? rowSpacing / 2 : 0) : 30 - rowSpacing / 2;
                     var inbox = MenuButton("Pts_MailBtn00", writeY + rowSpacing, ShowInbox);
                     if (Box.UnreadCount > 0)
                     {
@@ -383,7 +389,9 @@ namespace LovePlus.Demo
                     MenuButton("Pts_MailBtn01", writeY, ShowContacts);
                     if (IsLover)
                     {
-                        var ringtoneBtn = MenuButton("Pts_MailBtn03", -rowSpacing, ShowRingtoneCategories);
+                        if (companion)
+                            MenuButton("Companion Mail", writeY - 2 * rowSpacing, CompanionMail);
+                        var ringtoneBtn = MenuButton("Pts_MailBtn03", writeY - rowSpacing, ShowRingtoneCategories);
                         if (HasNewRingtone())
                         {
                             var icon = ringtoneBtn.IconTransform;
@@ -1067,13 +1075,13 @@ namespace LovePlus.Demo
         {
             var suffix = layout == "Pts_MailBtn00" ? "jyusin" : layout == "Pts_MailBtn03" ? "chak" : "shinki";
             var item = LovePlusIconMenuItem.CreateTelephone(pageRoot, font, layout,
-                suffix == "jyusin" ? "收件箱" : suffix == "chak" ? "铃声设定" : "写邮件",
+                layout == "Companion Mail" ? (CompanionUnread ? "L TALK · 新" : "L TALK") : suffix == "jyusin" ? "收件箱" : suffix == "chak" ? "铃声设定" : "写邮件",
                 LovePlus.Content.LovePlusResources.Load<Texture2D>(ResourceRoot + "mail_icon_" + suffix + "_RGBA4"),
                 new Vector2(0, y), () =>
                 {
                     if (LovePlusMenuSlide.IsPlaying(pageRoot)) return;
                     playUiSound?.Invoke(0x0100031au);
-                    if (suffix == "chak") action();
+                    if (suffix == "chak" || layout == "Companion Mail") action();
                     else LovePlusMenuSlide.Play<LovePlusIconMenuItem>(pageRoot, action);
                 });
             BindPressSound(item);

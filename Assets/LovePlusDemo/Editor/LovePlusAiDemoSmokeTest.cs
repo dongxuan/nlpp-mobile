@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using LovePlus.AI;
+using LovePlus.Scenario;
 using Newtonsoft.Json.Linq;
 using UnityEditor;
 using UnityEngine;
@@ -75,12 +76,17 @@ namespace LovePlus.Demo.Editor
                 try { await old; throw new Exception("Retired request published."); } catch (OperationCanceledException) { }
                 Need(conversation.HistoryCount == 2 && !conversation.Busy, "Cancelled turn leaked into history.");
                 Need(chat.Last[0].content.Contains("小早川凛子") && chat.Last[0].content.Contains("不能换衣服"), "Missing persona or capability limits.");
+                var firstFloor = conversation.LastTrace.current;
                 for (var i = 0; i < 20; i++)
                 {
                     chat.Replies.Enqueue(Task.FromResult(new LovePlusAiReply { text_ja = "返事だよ。", text = "reply" }));
                     await conversation.SendAsync("turn" + i, DateTime.Now);
                 }
                 Need(conversation.HistoryCount == 24 && chat.Last.Count <= 26, "Conversation budget exceeded.");
+                Need(conversation.LastTrace.ordered.Count == 12 && !conversation.LastTrace.ordered.Contains(firstFloor) &&
+                    !chat.Last.Any(m => m.content.Contains(firstFloor)), "full context trace leaked or failed to trim");
+                conversation.ForgetFloor(conversation.LastTrace.current);
+                Need(conversation.HistoryCount == 22, "deleted floor retained in next context");
                 var retired = new TaskCompletionSource<LovePlusAiReply>(); chat.Replies.Enqueue(retired.Task);
                 var pending = conversation.SendAsync("exit", DateTime.Now); conversation.Dispose();
                 retired.SetResult(new LovePlusAiReply { text_ja = "返事だよ。", text = "too late" });
@@ -254,6 +260,23 @@ namespace LovePlus.Demo.Editor
                     reloaded.AddNote(0, "测试记忆条目 " + i);
                 Need(reloaded.ForGirl(0).notes.Count == LovePlusAiMemoryStore.MaxNotes,
                     "AI memory notes exceeded cap.");
+                var longLine = new string('雪', 260) + "\n末尾";
+                for (int i = 0; i < 35; i++)
+                {
+                    var trace = new LovePlusContextTrace();
+                    m0.TraceTopics(trace, 3, false);
+                    reloaded.RecordTurn(0, "重复台词", longLine, null, "happy", trace, "视频");
+                }
+                var reopened = new LovePlusAiMemoryStore(memPath);
+                var floors = reopened.ForGirl(0).floors;
+                Need(floors.Count == 36 && floors.Last().received == longLine && reopened.ForGirl(1).floors.Count == 0 &&
+                    reopened.ForGirl(0).context.quotes.Contains(floors[34].id) && !reopened.ForGirl(0).context.quotes.Contains(floors[33].id),
+                    "AI archive lost full text, scope, or duplicate attribution");
+                Need(reopened.DeleteFloor(0, floors[35].id) && reopened.ForGirl(0).recent_topics.Single().Contains("糯米"),
+                    "deleted floor remained in topics");
+                reopened.RecordTurn(0, "下一楼", "嗯", null, "happy");
+                Need(reopened.ForGirl(0).floors.Last().number == 37, "room floor id reused");
+                reloaded = reopened;
                 reloaded.ClearGirl(0);
                 Need(reloaded.ForGirl(0).notes.Count == 0 && !reloaded.ForGirl(0).saved_hair_family.HasValue,
                     "ClearGirl did not reset heroine memory.");

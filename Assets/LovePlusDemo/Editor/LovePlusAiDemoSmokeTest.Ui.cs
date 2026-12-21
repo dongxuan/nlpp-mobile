@@ -101,7 +101,8 @@ namespace LovePlus.Demo.Editor
             File.WriteAllText(Path.Combine(output, "report.json"), JsonConvert.SerializeObject(new {
                 passed = uiFailure == null, failure = uiFailure, uiStage, heroine, controlsStage, controlGirl, liveText, speechRunMode, speechResults, liveTurns = speechRunMode == 2 ? speechResults.Count : speechRunMode == 1 ? 0 : liveText ? 3 : 0, firstReplySeconds, secondReplySeconds,
                 closeUpMotions = closeUpResults,
-                scope = speechRunMode == 3 ? "Isolated replay of three previously synthesized Japanese WAVs: production AI player/actors, close/reopen during audio, cancellation, source isolation and Title return. No new cloud calls or phone proof." :
+                scope = uiStage >= 100 ? "Offline call, isolated slot, mini window, hangup and L+ idle chat." :
+                    speechRunMode == 3 ? "Isolated replay of three previously synthesized Japanese WAVs: production AI player/actors, close/reopen during audio, cancellation, source isolation and Title return. No new cloud calls or phone proof." :
                     speechRunMode == 1 ? "Isolated PCM playback fixture: actual sample rate/channels, playback cursor, mouth motion, stop/cancel and source isolation. No real cloned voice/provider proof." :
                     speechRunMode == 2 ? "Title AI entry, configured cloned voices, real chat-to-speech playback, mouth motion, WAV exports, stop/cancel, source isolation and Title return. No phone or subjective voice-quality proof." : liveText ? "Title Communication entry, 3 live text turns, context recall and explicit smile application, sanitized in-memory diagnostics, source isolation and Title return. No speech/phone proof." :
                     "Title Communication entry, 3 heroines, current-lover fixture, offline input/reply, compact UI, manual preview, dialogue gesture in close framing, blush and motion returning to standby, clothes select/restore, log UI, cancel, source isolation and Title return. No live API/phone proof."
@@ -120,6 +121,7 @@ namespace LovePlus.Demo.Editor
                 if (host == null || !Get<bool>("demoInitialized")) return;
                 var panel = Get<LovePlusAiPanel>("aiPanel");
                 if (panel != null) Need(!panel.Status.Contains("失败"), panel.Status);
+                if (uiStage >= 100) { TickFormalCall(panel); return; }
                 if (uiStage == 0)
                 {
                     Invoke("ShowTitleMenu"); uiStage = 5; return;
@@ -128,6 +130,8 @@ namespace LovePlus.Demo.Editor
                 {
                     var title = Get<LovePlusTitlePresentationController>("titlePresentation");
                     if (title.UsesOriginalUiTransitions && !title.OriginalMenuReady) return;
+                    if (!liveText && speechRunMode == 0 && Environment.GetCommandLineArgs().Contains("-formalCallSmoke"))
+                    { uiStage = 100; return; }
                     baseline = SourceState();
                     if (speechRunMode > 0)
                     {
@@ -151,6 +155,7 @@ namespace LovePlus.Demo.Editor
                     Need(SourceState() == baseline, "Entering AI mutated the source slot.");
                     if (!liveText && !TickControls(panel)) return;
                     if (auditCloseUpMotions && !TickCloseUpMotions()) return;
+                    if (!liveText && heroine == 0) CheckSubtitles(panel, "title");
                     Capture("girl-" + heroine + "-ready", 720, 1280);
                     panel.Input.text = liveText ? "今天有点累，刚给小猫起名叫糯米。请记住它的名字。" : "我很喜欢你";
                     sentAt = EditorApplication.timeSinceStartup;
@@ -163,6 +168,11 @@ namespace LovePlus.Demo.Editor
                     Need(Get<LovePlusAiConversation>("aiConversation").HistoryCount == 2 && (liveText || panel.Transcript.Contains("不好意思")), "Input/reply did not complete.");
                     if (!liveText)
                     {
+                        Click(panel, "AI History Toggle");
+                        var archive = panel.Root.GetComponentsInChildren<Text>().Single(t => t.name == "AI Log Details").text;
+                        Need(archive.Contains("第 1 楼 · 通信") && archive.Contains("离线演示") &&
+                            archive.Contains("我很喜欢你"), "isolated title archive");
+                        Click(panel, "AI Modal Close");
                         var cleanSub = panel.Root.GetComponentsInChildren<Text>().Single(t => t.name == "AI Subtitle Text").text;
                         Need(cleanSub.Contains("不好意思") && !cleanSub.Contains(" · "),
                             "Clean subtitle bar leaked internal expression/motion debug tags: " + cleanSub);
@@ -315,9 +325,20 @@ namespace LovePlus.Demo.Editor
                 EditorApplication.update -= UiTick; EditorApplication.isPlaying = false;
             }
         }
-        private static void Capture(string name, int width, int height)
+        private static void Capture(string name, int width, int height, Action reflow = null)
         {
-            LovePlusScenarioCapture.Capture(host, output, name, width, height, reflow: () => Invoke("TickAiGirlfriend"));
+            LovePlusScenarioCapture.Capture(host, output, name, width, height, reflow: () =>
+            {
+                if (Get<LovePlusAiPanel>("aiPanel") != null) Invoke("TickAiGirlfriend");
+                // The capture switches from the batch window to portrait between Update ticks.
+                reflow?.Invoke();
+                var companion = Get<LovePlusCompanionPanel>("companionPanel");
+                if (companion != null)
+                {
+                    companion.GetType().GetMethod("Fit", Private).Invoke(companion, null);
+                    Canvas.ForceUpdateCanvases();
+                }
+            });
             // This page is opaque. Native material passes use target alpha as working data;
             // exports must preserve displayed RGB rather than composite that alpha as transparency.
             var path = Path.Combine(output, name + ".png");

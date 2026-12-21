@@ -19,6 +19,10 @@ namespace LovePlus.Demo
         public string protocol, endpoint, model, api_key, resource_id;
         public string secret_id, secret_key, session_token, engine, language;
         public int timeout_seconds = 90;
+        public float speed = 1f, semitones;
+        // Null preserves legacy private-file ASR. UI profiles use separate credentials.
+        [JsonIgnore] internal LovePlusAiSpeechSettings recognition;
+        [JsonIgnore] internal LovePlusAiSpeechSettings Recognition => recognition ?? this;
         public JObject extra_body;
         public string[] voice_ids = new string[3];
     }
@@ -31,7 +35,9 @@ namespace LovePlus.Demo
         public bool HasSpeech(int girl) => mode == "live" && speech.enabled &&
             speech.voice_ids != null && speech.voice_ids.Length == 3 && !string.IsNullOrWhiteSpace(speech.voice_ids[girl]);
 
-        public static LovePlusAiSettings Load()
+        public static LovePlusAiSettings Load() => Load(out _);
+
+        internal static LovePlusAiSettings Load(out bool configured)
         {
             var path = Environment.GetEnvironmentVariable("LOVEPLUS_AI_CONFIG");
             var explicitPath = !string.IsNullOrWhiteSpace(path);
@@ -45,7 +51,8 @@ namespace LovePlus.Demo
                     ".config", "loveplus", "config.local.json");
 #endif
             }
-            if (!File.Exists(path) && !explicitPath) return new LovePlusAiSettings { mode = "offline" };
+            configured = explicitPath || File.Exists(path);
+            if (!configured) return new LovePlusAiSettings { mode = "offline" };
             try
             {
                 var settings = JsonConvert.DeserializeObject<LovePlusAiSettings>(File.ReadAllText(path));
@@ -61,6 +68,11 @@ namespace LovePlus.Demo
             var url = ValidateUrl(chat.base_url);
             if (!url.IsLoopback && string.IsNullOrWhiteSpace(chat.api_key)) throw new FormatException();
             if (!speech.enabled) return;
+            ValidateSpeech(speech);
+        }
+
+        internal static void ValidateSpeech(LovePlusAiSpeechSettings speech)
+        {
             var speechUrl = ValidateUrl(speech.endpoint);
             if (speech.voice_ids == null || speech.voice_ids.Length != 3 || speech.timeout_seconds < 5 || speech.timeout_seconds > 180) throw new FormatException();
             switch (speech.protocol)

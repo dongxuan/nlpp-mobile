@@ -461,6 +461,7 @@ namespace LovePlus.Demo
                 RenderSkipDay(message);
                 return true;
             }
+            CompanionPhoneResult(true);
             DisposeLoverTelephoneScriptBindings();
             scenarioRuntimeCompleted = true;
             scenarioRunSucceeded = true;
@@ -483,6 +484,7 @@ namespace LovePlus.Demo
         private bool AbortLoverTelephone(string detail)
         {
             if (activePlayMode != DemoPlayMode.LoverTelephone) return false;
+            CompanionPhoneResult(false);
             var wasSkip = IsSkipTelephone;
             var answerphone = loverTelephoneTransaction?.IsAnswerphone == true ? loverTelephoneTransaction : null;
             if (loverIncomingTelephoneTransaction != null || loverInvitationTransaction?.IncomingType == 1 || loverInvitationTransaction?.IncomingType == 2)
@@ -817,6 +819,13 @@ namespace LovePlus.Demo
             var first = transaction.MinimumSelectableTime;
             var last = transaction.MaximumSelectableTime;
             var selected = transaction.InitialSelectableTime;
+            var suggestion = CompanionProposalFor(transaction);
+            if (suggestion != null && date?.Date == suggestion.when.Date &&
+                transaction.Appointments.Draft.Spot == suggestion.spot)
+            {
+                var proposed = selected.Date.Add(suggestion.when.TimeOfDay);
+                if (proposed >= first && proposed <= last && proposed.Minute % 10 == 0) selected = proposed;
+            }
             int? heldPointer = null;
             Button heldArrow = null;
             Coroutine repeat = null;
@@ -962,7 +971,11 @@ namespace LovePlus.Demo
             var calendar = new LovePlusLoverCalendar(persistentSession.StoryMode.Profile, anniversary, lover.GirlId);
             var presentation = new LovePlusLoverCalendarPresentation(calendar, anniversary, lover.GirlId,
                 transaction.Appointments, null, null);
-            CreateAppointmentCalendar(page, transaction.Now, transaction.Appointments.Draft.Date?.Date ?? transaction.Now.Date,
+            var initial = transaction.Appointments.Draft.Date?.Date ?? transaction.Now.Date;
+            var suggestion = CompanionProposalFor(transaction);
+            if (suggestion != null && suggestion.when.Date >= transaction.Now.Date &&
+                transaction.BandsFor(suggestion.when.Date) != 0) initial = suggestion.when.Date;
+            CreateAppointmentCalendar(page, transaction.Now, initial,
                 presentation, date => date >= transaction.Now.Date && transaction.BandsFor(date) != 0,
                 ownsPage, date => finish(() => transaction.SelectDate(date)), () => finish(transaction.CancelSelection));
         }

@@ -26,7 +26,7 @@ namespace LovePlus.Scenario
             int feeling, int feelingCategory, int charm, int itemRequest, int background,
             LovePlusLoverAppearanceState source, LovePlusLoverFashionRelationship relationship,
             Func<int, bool> ownsItem, Func<int, bool> ownsSpecialItem, Func<uint, uint> random,
-            sbyte suntanOverride = -1, byte overrideStrength = 0, bool specialEvent = false)
+            sbyte suntanOverride = -1, byte overrideStrength = 0, bool specialEvent = false, LovePlusCompanionLook look = null)
         {
             if (source == null || relationship == null) throw new ArgumentNullException();
             var owner = source.Copy();
@@ -59,9 +59,10 @@ namespace LovePlus.Scenario
                 SuntanStrength = suntanStrength,
                 SuntanMode = suntanMode
             };
+            if (context != 3 || specialEvent || itemRequest != 0) look = null;
             var clothing = LovePlusLoverDateClothing.Resolve((int)girl, month, personality, feeling,
                 relation.flags_84[5] != 0, owner, ownsItem, random,
-                () => LovePlusLoverMeetingCoordinate.ResolveSchoolFallback(girl, month, personality, 1, owner), context);
+                () => LovePlusLoverMeetingCoordinate.ResolveSchoolFallback(girl, month, personality, 1, owner), context, look?.style ?? -1);
             for (var i = 0; i < 4; i++)
             {
                 selected.Cloth[i] = clothing.Selectors[i];
@@ -70,7 +71,7 @@ namespace LovePlus.Scenario
             relation.ApplyClothing(clothing);
             var coordinate = Complete(girl, context, selected, initialHair, clothing.BodyStyle, month,
                 personality, feelingCategory, charm, itemRequest, background, owner, ownsItem, ownsSpecialItem, random,
-                specialEvent: specialEvent);
+                specialEvent: specialEvent, look: look);
             relation.ApplyCoordinate(coordinate);
             return new PreparedOutfit { Context = context, Owner = owner, Relationship = relation, Clothing = clothing, Coordinate = coordinate };
         }
@@ -123,7 +124,7 @@ namespace LovePlus.Scenario
             int initialHair, int bodyStyle, int month, int personality, int feelingCategory,
             int charm, int itemRequest, int background, LovePlusLoverAppearanceState owner,
             Func<int, bool> ownsItem, Func<int, bool> ownsSpecialItem, Func<uint, uint> random,
-            LovePlusCoordinateAppearance temporary = null, bool school = false, bool travelHair = false, short swimHair = -1, bool savedCoordinatePresent = false, bool swimEventHair = false, bool specialEvent = false)
+            LovePlusCoordinateAppearance temporary = null, bool school = false, bool travelHair = false, short swimHair = -1, bool savedCoordinatePresent = false, bool swimEventHair = false, bool specialEvent = false, LovePlusCompanionLook look = null)
         {
             var dateClothing = context == 3 || context == 22;
             if (girl >= 3 || context < 0 || context > 32 || context == 9) throw new ArgumentOutOfRangeException();
@@ -179,7 +180,7 @@ namespace LovePlus.Scenario
                 else
                 {
                     if (context == 22) owner.cooldown_2b8 = -1;
-                    if (dateClothing) accessories.GenerateDate();
+                    if (dateClothing) accessories.GenerateDate(look?.accessory ?? -1);
                     else if (school) accessories.GenerateSchool();
                     else accessories.GenerateOrdinary();
                 }
@@ -215,7 +216,7 @@ namespace LovePlus.Scenario
                             chosen = required;
                         if (!Available(girl, chosen) && dateClothing && itemRequest != 3 && temporary == null)
                             chosen = LovePlusLoverDateHair.Resolve((int)girl, family, bodyStyle,
-                                background, feelingCategory, owner, random);
+                                background, feelingCategory, owner, random, look?.hair ?? 0);
                     }
                 }
                 if (!Available(girl, chosen) && context == 4)

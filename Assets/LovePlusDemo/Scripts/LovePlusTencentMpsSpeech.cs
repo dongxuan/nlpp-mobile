@@ -50,7 +50,7 @@ namespace LovePlus.Demo
                 girl, characters = text.Length });
             try
             {
-                var response = await LovePlusAiHttp.PostBytes(settings.endpoint, Encoding.UTF8.GetBytes(payload), headers, cancellation, settings.timeout_seconds);
+                var response = await LovePlusAiHttp.PostBytes(settings.endpoint, Encoding.UTF8.GetBytes(payload), headers, cancellation, settings.timeout_seconds, direct: true);
                 var audio = Decode(Encoding.UTF8.GetString(response), diagnostics); cancellation.ThrowIfCancellationRequested();
                 diagnostics?.Add("语音合成完成", new { elapsed_ms = started.ElapsedMilliseconds, duration = audio.Duration,
                     sample_rate = audio.SampleRate, channels = audio.Channels });

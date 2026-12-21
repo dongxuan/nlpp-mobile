@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 using LovePlus.AI;
+using LovePlus.Scenario;
+using System.Text;
 
 namespace LovePlus.Demo
 {
@@ -11,7 +13,7 @@ namespace LovePlus.Demo
         private readonly Font font;
         private readonly LovePlusTitleBar title;
         private readonly Text date, transcript, status, subtitleText;
-        private readonly ScrollRect scroll;
+        private readonly ScrollRect scroll, subtitleScroll;
         private readonly RectTransform history, composer, subtitleBar;
         private readonly CanvasGroup chromeGroup, historyGroup, subtitleGroup;
         private readonly LovePlusTexturedButton send, back, settings, historyToggle, immersionBtn, voiceHoldBtn;
@@ -20,7 +22,9 @@ namespace LovePlus.Demo
         private Action onInputFocused;
         private GameObject modal;
         private RectTransform modalFrame;
-        private float modalHeight;
+        private float modalHeight, keyboardLift;
+        private Vector2 subtitleLayoutSize;
+        private float subtitleLayoutLift = -1;
         private Text logText;
         private Func<string> logSource;
         private bool busy, ready, disposed, historyExpanded, immersionHidden, voiceHolding;
@@ -58,7 +62,11 @@ namespace LovePlus.Demo
             settings = LovePlusTexturedButton.Create(chromeRoot, font, "AI Settings", "配置", Vector2.zero, new Vector2(42, 24), configure, fontSize: 10);
             Anchor((RectTransform)settings.transform, Vector2.one, new Vector2(-27, -43));
             historyToggle = LovePlusTexturedButton.Create(chromeRoot, font, "AI History Toggle", "记录", Vector2.zero, new Vector2(38, 24),
-                () => SetHistoryExpanded(!historyExpanded), fontSize: 10);
+                () =>
+                {
+                    if (archive != null) ShowArchive(0);
+                    else SetHistoryExpanded(!historyExpanded);
+                }, fontSize: 10);
             Anchor((RectTransform)historyToggle.transform, Vector2.one, new Vector2(-71, -43));
 
             status = Label(chromeRoot, "AI Status", 8);
@@ -76,11 +84,43 @@ namespace LovePlus.Demo
             subBtn.targetGraphic = subBg;
             subBtn.transition = Selectable.Transition.None;
             subBtn.onClick.AddListener(() => SetHistoryExpanded(true));
-            subtitleText = Label(subtitleBar, "AI Subtitle Text", 10);
-            Stretch(subtitleText.rectTransform, new Vector2(8, 4), new Vector2(-8, -4));
+            var subtitleViewport = Rect(subtitleBar, "AI Subtitle Viewport");
+            Stretch(subtitleViewport, new Vector2(8, 4), new Vector2(-8, -4));
+            subtitleViewport.gameObject.AddComponent<Image>().color = Color.clear;
+            subtitleViewport.gameObject.AddComponent<RectMask2D>();
+            subtitleText = Label(subtitleViewport, "AI Subtitle Text", 10);
+            subtitleText.rectTransform.anchorMin = new Vector2(0, 1);
+            subtitleText.rectTransform.anchorMax = Vector2.one;
+            subtitleText.rectTransform.pivot = new Vector2(.5f, 1);
+            subtitleText.rectTransform.anchoredPosition = Vector2.zero;
+            subtitleText.rectTransform.sizeDelta = Vector2.zero;
             subtitleText.alignment = TextAnchor.MiddleLeft;
             subtitleText.lineSpacing = 1.10f;
-            subtitleText.verticalOverflow = VerticalWrapMode.Truncate;
+            subtitleText.verticalOverflow = VerticalWrapMode.Overflow;
+            // Keep the drag handler on the viewport so a drag cancels the parent button's click.
+            subtitleScroll = subtitleViewport.gameObject.AddComponent<ScrollRect>();
+            subtitleScroll.viewport = subtitleViewport;
+            subtitleScroll.content = subtitleText.rectTransform;
+            subtitleScroll.horizontal = false;
+            subtitleScroll.vertical = false;
+            subtitleScroll.movementType = ScrollRect.MovementType.Clamped;
+            subtitleScroll.scrollSensitivity = 12;
+            var track = Rect(subtitleBar, "AI Subtitle Scrollbar");
+            track.anchorMin = Vector2.right;
+            track.anchorMax = Vector2.one;
+            track.offsetMin = new Vector2(-5, 5);
+            track.offsetMax = new Vector2(-3, -5);
+            var thumb = Rect(track, "Thumb");
+            Stretch(thumb, Vector2.zero, Vector2.zero);
+            var tint = thumb.gameObject.AddComponent<Image>();
+            tint.color = new Color32(45, 127, 133, 190);
+            tint.raycastTarget = false;
+            var indicator = track.gameObject.AddComponent<Scrollbar>();
+            indicator.transition = Selectable.Transition.None;
+            indicator.navigation = new Navigation { mode = Navigation.Mode.None };
+            indicator.direction = Scrollbar.Direction.BottomToTop;
+            indicator.handleRect = thumb;
+            subtitleScroll.verticalScrollbar = indicator;
 
             // Full scrollable transcript drawer (kept active in hierarchy via CanvasGroup for smoke-test compatibility).
             history = Rect(chromeRoot, "AI Conversation");
@@ -138,7 +178,117 @@ namespace LovePlus.Demo
             SetHistoryExpanded(false);
             SetBottom(0); RefreshSend();
         }
+        private string channel;
+        private LovePlusAiMemoryStore archive;
+        private LovePlusContextTrace smsContext;
+        private int archiveGirl;
+        private Action<string> forget;
+
+        internal void BindArchive(LovePlusAiMemoryStore store, int girl, LovePlusContextTrace sms, Action<string> onForget)
+        {
+            archive = store;
+            archiveGirl = girl;
+            forget = onForget;
+            smsContext = sms;
+            historyToggle.Label.text = "记录";
+        }
+
+        private void ShowArchive(int page)
+        {
+            const int size = 4;
+            var mem = archive.ForGirl(archiveGirl);
+            int count = mem.floors.Count;
+            int pages = Math.Max(1, (count + size - 1) / size);
+            page = Mathf.Clamp(page, 0, pages - 1);
+            var caption = channel == null ? "通信记录" : "通话与见面";
+            var text = new StringBuilder();
+            if (archive.SaveFailed) text.AppendLine("本机读写失败，记录可能不完整。");
+            text.AppendLine("按最近一次成功回复标记上下文。");
+            if (count == 0) text.AppendLine(mem.recent_topics.Count == 0 ?
+                "还没有完成的对话。" : "旧版只保留了片段，没有完整对话。");
+            for (int i = count - 1 - page * size; i >= Math.Max(0, count - (page + 1) * size); i--)
+            {
+                var floor = mem.floors[i];
+                text.AppendLine().AppendLine($"第 {floor.number} 楼 · {floor.channel} · {floor.at}")
+                    .AppendLine(LovePlusContextTrace.Label(mem.context, floor.id));
+                if (smsContext?.quotes.Contains(floor.id) == true)
+                    text.AppendLine("最近的短信也带了这楼的摘录");
+                text.AppendLine("我　" + floor.sent)
+                    .AppendLine(LovePlusAiContext.Names[archiveGirl] + "　" + floor.received);
+            }
+            var frame = ScrollDialog($"{caption}  {page + 1}/{pages}", text.ToString());
+            logText.fontSize = 10;
+            logText.lineSpacing = 1.14f;
+            if (count > 0 && ready && !busy)
+                LovePlusTexturedButton.Create(frame, font, "Manage Floors", "管理",
+                    new Vector2(104, 147), new Vector2(42, 23), () => ManageFloors(page, size), fontSize: 10);
+            void Nav(string id, string name, int x, Action onClick) =>
+                LovePlusTexturedButton.Create(frame, font, id, name, new Vector2(x, -149), new Vector2(58, 25), onClick, fontSize: 10);
+            if (page > 0) Nav("Newer Floors", "较新", -93, () => ShowArchive(page - 1));
+            Nav("AI Current Chat", historyExpanded ? "看字幕" : "本次", -31,
+                () => { CloseModal(); SetHistoryExpanded(!historyExpanded); });
+            Nav("AI Modal Close", "关闭", 31, CloseModal);
+            if (page + 1 < pages) Nav("Older Floors", "更早", 93, () => ShowArchive(page + 1));
+        }
+
+        private void ManageFloors(int page, int size)
+        {
+            var choices = new List<(string, Action)>();
+            var floors = archive.ForGirl(archiveGirl).floors;
+            for (int i = floors.Count - 1 - page * size; i >= Math.Max(0, floors.Count - (page + 1) * size); i--)
+            {
+                var floor = floors[i];
+                choices.Add(($"删除第 {floor.number} 楼 · {floor.at}", () =>
+                    ShowOptions($"删除第 {floor.number} 楼及关联笔记？", new (string, Action)[]
+                    {
+                        ("取消", () => ShowArchive(page)),
+                        ("确认删除，无法恢复", () =>
+                        {
+                            if (busy || !ready) return;
+                            if (!archive.DeleteFloor(archiveGirl, floor.id))
+                            { SetStatus("未能删除，请检查本机存储。"); return; }
+                            forget?.Invoke(floor.id);
+                            lines.Clear();
+                            transcript.text = subtitleText.text = "";
+                            ShowArchive(page);
+                        })
+                    }, () => ShowArchive(page))));
+            }
+            ShowOptions("管理本页对话", choices, () => ShowArchive(page));
+        }
+
+        internal void SetChannel(string caption, bool hangUp, bool canSpeak, Action minimize = null)
+        {
+            channel = caption;
+            subtitleBar.gameObject.SetActive(false);
+            if (hangUp && minimize == null)
+            {
+                LovePlusUiOverlayLayer.Apply(title.gameObject);
+                title.GetComponent<Canvas>().sortingOrder = Root.GetComponent<Canvas>().sortingOrder + 1;
+            }
+            back.Label.text = hangUp ? "挂断" : "返回";
+            settings.gameObject.SetActive(false);
+            immersionBtn.gameObject.SetActive(minimize != null);
+            if (minimize != null)
+            {
+                immersionBtn.Label.text = "小窗";
+                immersionBtn.onClick.RemoveAllListeners();
+                immersionBtn.onClick.AddListener(() => minimize());
+            }
+            Anchor((RectTransform)historyToggle.transform, Vector2.one, new Vector2(-27, -43));
+            voiceHoldBtn.gameObject.SetActive(canSpeak);
+            if (!canSpeak) ((RectTransform)Input.transform).offsetMin = Vector2.zero;
+        }
+
         public void SetStatus(string value) { if (!disposed) status.text = value; }
+        internal void SetCompanionControl(string label, Action action)
+        {
+            immersionBtn.gameObject.SetActive(true);
+            immersionBtn.Label.text = label;
+            immersionBtn.onClick.RemoveAllListeners();
+            immersionBtn.onClick.AddListener(() => action());
+        }
+
         public void SetReady(bool value) { if (disposed) return; ready = value; RefreshSend(); }
         public void SetBusy(bool value) { if (disposed) return; busy = value; RefreshSend(); }
         public void SetHistoryExpanded(bool expanded)
@@ -158,7 +308,7 @@ namespace LovePlus.Demo
                 subtitleGroup.interactable = !expanded;
             }
             if (historyToggle != null)
-                historyToggle.Label.text = expanded ? "字幕" : "记录";
+                historyToggle.Label.text = expanded && archive == null ? "字幕" : "记录";
         }
 
         public void SetImmersionHidden(bool hidden)
@@ -194,10 +344,17 @@ namespace LovePlus.Demo
         public void SetSubtitle(string speaker, string cleanText)
         {
             if (disposed || subtitleText == null || string.IsNullOrWhiteSpace(cleanText)) return;
-            // Strip offline notice parenthetical tail on the compact subtitle bar so dialogue stays clean.
-            var mainLine = cleanText.Split('\n')[0].Trim();
+            if (channel != null) subtitleBar.gameObject.SetActive(true);
+            const string offlineNotice = "\n（当前为离线演示模式，配置在线服务后可开启自由对话与日语语音）";
+            var dialogue = cleanText.Replace("\r\n", "\n").Replace('\r', '\n').Trim();
+            if (dialogue.EndsWith(offlineNotice, StringComparison.Ordinal))
+                dialogue = dialogue.Substring(0, dialogue.Length - offlineNotice.Length).TrimEnd();
             var shortName = speaker == "高岭爱花" ? "爱花" : speaker == "小早川凛子" ? "凛子" : speaker == "姊崎宁宁" ? "宁宁" : speaker;
-            subtitleText.text = string.IsNullOrEmpty(shortName) ? mainLine : shortName + "：" + mainLine;
+            subtitleText.text = string.IsNullOrEmpty(shortName) ? dialogue : shortName + "：" + dialogue;
+            subtitleScroll.StopMovement();
+            subtitleText.rectTransform.anchoredPosition = Vector2.zero;
+            subtitleLayoutLift = -1;
+            FitSubtitle();
         }
         public void Append(string speaker, string value, string cleanSubtitleOverride = null)
         {
@@ -286,18 +443,24 @@ namespace LovePlus.Demo
                 new Vector2(0, singlePageEight ? -149 : singlePageSeven ? -136 : -125), new Vector2(84, 25),
                 () => { CloseModal(); returnTo?.Invoke(); }, fontSize: 11);
         }
-        public void ShowLog(Func<string> source, Action returnTo)
+        private RectTransform ScrollDialog(string caption, string content)
         {
-            var frame = OpenModal("会话日志", 340); logSource = source;
+            var frame = OpenModal(caption, 340);
             var area = Rect(frame, "AI Log Scroll"); Stretch(area, new Vector2(14, 45), new Vector2(-14, -37));
             area.gameObject.AddComponent<Image>().color = Color.clear; area.gameObject.AddComponent<RectMask2D>();
             logText = Label(area, "AI Log Details", 9); logText.alignment = TextAnchor.UpperLeft;
             logText.rectTransform.anchorMin = new Vector2(0, 1); logText.rectTransform.anchorMax = Vector2.one;
             logText.rectTransform.pivot = new Vector2(.5f, 1); logText.rectTransform.sizeDelta = Vector2.zero;
-            logText.verticalOverflow = VerticalWrapMode.Overflow; logText.text = source();
+            logText.verticalOverflow = VerticalWrapMode.Overflow; logText.text = content;
             logText.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
             var view = area.gameObject.AddComponent<ScrollRect>(); view.viewport = area; view.content = logText.rectTransform; view.horizontal = false;
             view.movementType = ScrollRect.MovementType.Clamped;
+            return frame;
+        }
+        public void ShowLog(Func<string> source, Action returnTo)
+        {
+            var frame = ScrollDialog("会话日志", source());
+            logSource = source;
             LovePlusTexturedButton.Create(frame, font, "AI Modal Close", "返回", new Vector2(0, -149), new Vector2(84, 25),
                 () => { CloseModal(); returnTo(); }, fontSize: 11);
         }
@@ -326,11 +489,50 @@ namespace LovePlus.Demo
         }
         private void SetBottom(float lift)
         {
+            keyboardLift = lift;
             composer.anchorMin = history.anchorMin = subtitleBar.anchorMin = Vector2.zero;
             composer.anchorMax = history.anchorMax = subtitleBar.anchorMax = new Vector2(1, 0);
             composer.offsetMin = new Vector2(8, 7 + lift); composer.offsetMax = new Vector2(-8, 39 + lift);
-            subtitleBar.offsetMin = new Vector2(8, 43 + lift); subtitleBar.offsetMax = new Vector2(-8, 83 + lift);
+            FitSubtitle();
             history.offsetMin = new Vector2(8, 43 + lift); history.offsetMax = new Vector2(-8, 128 + lift);
+        }
+        private void FitSubtitle()
+        {
+            var size = ((RectTransform)Root.transform).rect.size;
+            if (subtitleLayoutSize == size && Mathf.Approximately(subtitleLayoutLift, keyboardLift)) return;
+            subtitleLayoutSize = size;
+            subtitleLayoutLift = keyboardLift;
+            const float minimumHeight = 40;
+            const float verticalPadding = 8;
+            const float topClearance = 74;
+            var bottom = 43 + keyboardLift;
+            var availableHeight = Mathf.Max(0, size.y - bottom - topClearance);
+            // Preserve the actor's face in portrait even when several paragraphs arrive together.
+            var maximumHeight = Mathf.Min(96, Mathf.Min(availableHeight, Mathf.Max(minimumHeight, availableHeight * .5f)));
+            subtitleBar.offsetMin = new Vector2(8, bottom);
+            // Set the width before asking Unity to measure the wrapped text.
+            subtitleBar.offsetMax = new Vector2(-8, subtitleBar.offsetMax.y);
+            var textHeight = subtitleScroll.viewport.rect.width > 0 ? Mathf.Ceil(subtitleText.preferredHeight) : 0;
+            var height = Mathf.Min(Mathf.Max(minimumHeight, textHeight + verticalPadding), maximumHeight);
+            var lines = subtitleText.cachedTextGeneratorForLayout.lineCount;
+            if (lines > 1 && textHeight + verticalPadding > height)
+            {
+                var lineHeight = textHeight / lines;
+                var wholeLines = Mathf.Floor((height - verticalPadding) / lineHeight);
+                if (wholeLines >= 1) height = Mathf.Ceil(wholeLines * lineHeight) + verticalPadding;
+            }
+            subtitleBar.offsetMax = new Vector2(-8, bottom + height);
+            var viewportHeight = Mathf.Max(0, height - verticalPadding);
+            var scrollable = textHeight > viewportHeight;
+            subtitleScroll.vertical = scrollable;
+            subtitleScroll.verticalScrollbar.gameObject.SetActive(scrollable);
+            subtitleText.alignment = scrollable ? TextAnchor.UpperLeft : TextAnchor.MiddleLeft;
+            subtitleText.rectTransform.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, Mathf.Max(textHeight, viewportHeight));
+            if (!scrollable)
+            {
+                subtitleScroll.StopMovement();
+                subtitleText.rectTransform.anchoredPosition = Vector2.zero;
+            }
         }
         private bool wasInputFocused;
         public void Tick(DateTime now, int girl, string scheduleTag = null)
@@ -338,7 +540,7 @@ namespace LovePlus.Demo
             if (disposed) return;
             if (Input.isFocused && !wasInputFocused) onInputFocused?.Invoke();
             wasInputFocused = Input.isFocused;
-            title.Label.text = "AI · " + new[] { "爱花", "凛子", "宁宁" }[girl];
+            title.Label.text = (channel ?? "AI") + " · " + new[] { "爱花", "凛子", "宁宁" }[girl];
             var compactTag = string.IsNullOrEmpty(scheduleTag) ? null :
                 scheduleTag.Length <= 6 ? scheduleTag : scheduleTag.Substring(0, 5) + "…";
             date.text = string.IsNullOrEmpty(compactTag)

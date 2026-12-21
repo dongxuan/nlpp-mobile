@@ -12,6 +12,16 @@ namespace LovePlus.Scenario
             public int DurationSeconds { get; internal set; }
             public int ExpressionIndex { get; internal set; }
             internal List<int> Candidates;
+
+            // Activities share only a subset of the native motion pool.
+            public bool SupportsMotion(uint selector)
+            {
+                if (Candidates == null) return false;
+                var rows = LovePlusLplusPresentationRows.Rows;
+                foreach (var offset in Candidates)
+                    if (LovePlusLplusPresentationRows.Motions[rows[offset + 4]] == selector) return true;
+                return false;
+            }
         }
         public static int Camera(int girl, sbyte activity, byte mode)
         {

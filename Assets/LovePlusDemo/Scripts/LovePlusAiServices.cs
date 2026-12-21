@@ -56,7 +56,10 @@ namespace LovePlus.Demo
                 cancellation.ThrowIfCancellationRequested();
                 diagnostics?.Add("语音合成完成", new { samples = samples.Samples.Length, sample_rate = samples.SampleRate, channels = samples.Channels,
                     duration_seconds = samples.Duration, elapsed_ms = timer.ElapsedMilliseconds });
-                return samples;
+                if (speechSettings.speed == 1f && speechSettings.semitones == 0f) return samples;
+                var tuned = await Task.Run(() => LovePlusSpeechTuning.Apply(samples, speechSettings.speed, speechSettings.semitones), cancellation);
+                cancellation.ThrowIfCancellationRequested();
+                return tuned;
             }
             catch (OperationCanceledException) { diagnostics?.Add("语音取消", new { elapsed_ms = timer.ElapsedMilliseconds }); throw; }
             catch (LovePlusAiServiceException error) { diagnostics?.Add("语音失败", new { error = error.Message, elapsed_ms = timer.ElapsedMilliseconds }); throw; }
@@ -124,7 +127,7 @@ namespace LovePlus.Demo
         {
             var body = new JObject { ["model"] = settings.model, ["input"] = text,
                 ["voice"] = settings.voice_ids[girl], ["response_format"] = "pcm" };
-            var bytes = await LovePlusAiHttp.Post(settings.endpoint, body, LovePlusAiHttp.Bearer(settings.api_key), cancellation, settings.timeout_seconds);
+            var bytes = await LovePlusAiHttp.Post(settings.endpoint, body, LovePlusAiHttp.Bearer(settings.api_key), cancellation, settings.timeout_seconds, direct: true);
             try { return new LovePlusAiSpeechAudio(LovePlusAiServices.DecodePcm(bytes)); }
             catch { throw new LovePlusAiServiceException("语音合成未完成，文字回复已保留。"); }
         }
@@ -143,7 +146,7 @@ namespace LovePlus.Demo
                 new Dictionary<string, string> {
                     ["X-Api-Key"] = settings.api_key, ["X-Api-Resource-Id"] = settings.resource_id,
                     ["X-Api-Request-Id"] = Guid.NewGuid().ToString()
-                }, cancellation, settings.timeout_seconds);
+                }, cancellation, settings.timeout_seconds, direct: true);
             try { return new LovePlusAiSpeechAudio(Decode(Encoding.UTF8.GetString(response))); }
             catch { throw new LovePlusAiServiceException("语音合成未完成，文字回复已保留。"); }
         }
@@ -179,15 +182,16 @@ namespace LovePlus.Demo
             return headers;
         }
         public static Task<byte[]> Post(string url, JObject body, Dictionary<string, string> headers, CancellationToken cancellation,
-            int timeoutSeconds = 45) => PostBytes(url, Encoding.UTF8.GetBytes(body.ToString(Formatting.None)), headers, cancellation, timeoutSeconds);
+            int timeoutSeconds = 45, bool direct = false) => PostBytes(url, Encoding.UTF8.GetBytes(body.ToString(Formatting.None)), headers, cancellation, timeoutSeconds, direct);
         public static async Task<byte[]> PostBytes(string url, byte[] payload, Dictionary<string, string> headers, CancellationToken cancellation,
-            int timeoutSeconds = 45)
+            int timeoutSeconds = 45, bool direct = false)
         {
             cancellation.ThrowIfCancellationRequested();
             using var request = new UnityWebRequest(url, "POST") {
                 uploadHandler = new UploadHandlerRaw(payload),
                 downloadHandler = new DownloadHandlerBuffer(), timeout = timeoutSeconds
             };
+            if (direct) request.redirectLimit = 0;
             request.SetRequestHeader("Content-Type", "application/json");
             foreach (var header in headers) request.SetRequestHeader(header.Key, header.Value);
             var operation = request.SendWebRequest();

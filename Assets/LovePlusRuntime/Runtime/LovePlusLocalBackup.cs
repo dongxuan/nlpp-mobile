@@ -530,6 +530,7 @@ namespace LovePlus.Scenario
                             File.Copy(Path.Combine(stagedLegacyPhotos, rel), targetLegacy, overwrite: false);
                         }
                     }
+                    targetStore.NotifyReplacement(dstSlot);
                 }
                 catch
                 {

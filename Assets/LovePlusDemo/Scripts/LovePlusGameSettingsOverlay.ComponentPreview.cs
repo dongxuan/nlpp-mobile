@@ -21,12 +21,14 @@ namespace LovePlus.Demo
         private System.Action scriptBankStart;
         private GameObject travelDreamTestEntry;
         private System.Action travelDreamTestStart;
-        private LovePlusOptionMenuItem clockDebugButton, playerDebugButton;
+        private LovePlusOptionMenuItem clockDebugButton, playerDebugButton, companionMindDebugButton;
 
-        public void ConfigureLoverDebugEntries(System.Action editClock, System.Action editPlayer)
+        public void ConfigureLoverDebugEntries(System.Action editClock, System.Action editPlayer,
+            System.Action editMind = null)
         {
             Configure(clockDebugButton, editClock);
             Configure(playerDebugButton, editPlayer);
+            Configure(companionMindDebugButton, editMind);
             LayoutDebugMenuEntries();
 
             void Configure(Button button, System.Action action)
@@ -180,7 +182,8 @@ namespace LovePlus.Demo
                 galleryUnlockToggleItem != null ? galleryUnlockToggleItem.gameObject : null,
                 extraResourcesToggleItem != null ? extraResourcesToggleItem.gameObject : null,
                 clockDebugButton != null ? clockDebugButton.gameObject : null,
-                playerDebugButton != null ? playerDebugButton.gameObject : null
+                playerDebugButton != null ? playerDebugButton.gameObject : null,
+                companionMindDebugButton != null ? companionMindDebugButton.gameObject : null
             };
             var visibleCount = 0;
             foreach (var entry in entries)
@@ -423,6 +426,8 @@ namespace LovePlus.Demo
             clockDebugButton = LovePlusOptionMenuItem.Create(debugMenuPanel, font, "Debug Lover Clock", "日期时间",
                 Vector2.zero, null, width: 202, alignment: TextAnchor.MiddleCenter, height: debugItemHeight);
             playerDebugButton = LovePlusOptionMenuItem.Create(debugMenuPanel, font, "Debug Lover Player", "玩家数据",
+                Vector2.zero, null, width: 202, alignment: TextAnchor.MiddleCenter, height: debugItemHeight);
+            companionMindDebugButton = LovePlusOptionMenuItem.Create(debugMenuPanel, font, "Debug Companion Mind", "AI 陪伴 · 相处习惯",
                 Vector2.zero, null, width: 202, alignment: TextAnchor.MiddleCenter, height: debugItemHeight);
             ConfigureLoverDebugEntries(null, null);
             SetMyroomDebugEntries(false);

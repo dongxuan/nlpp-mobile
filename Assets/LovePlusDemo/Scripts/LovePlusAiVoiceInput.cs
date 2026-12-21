@@ -291,10 +291,10 @@ namespace LovePlus.Demo
                 throw new LovePlusAiServiceException("离线演示模式暂不支持语音转文字（对着麦克风吹气互动可正常使用）");
 
             var wav = EncodeMonoPcm16Wav(monoSamples, sampleRate);
-            if (!string.IsNullOrWhiteSpace(settings.speech?.secret_id) &&
-                !string.IsNullOrWhiteSpace(settings.speech?.secret_key))
+            if (!string.IsNullOrWhiteSpace(settings.speech?.Recognition.secret_id) &&
+                !string.IsNullOrWhiteSpace(settings.speech?.Recognition.secret_key))
             {
-                return await TranscribeTencentAsrAsync(settings.speech, wav, diagnostics, token);
+                return await TranscribeTencentAsrAsync(settings.speech.Recognition, wav, diagnostics, token);
             }
 
             throw new LovePlusAiServiceException("当前配置未包含腾讯云语音识别凭据，可继续使用文字输入或吹气互动");
@@ -340,7 +340,7 @@ namespace LovePlus.Demo
 
             var sw = System.Diagnostics.Stopwatch.StartNew();
             diagnostics?.Add("语音识别请求", new { service = "tencent-asr", wav_bytes = wavBytes.Length });
-            var rawResp = await LovePlusAiHttp.PostBytes(endpoint, Encoding.UTF8.GetBytes(payload), headers, token, 25);
+            var rawResp = await LovePlusAiHttp.PostBytes(endpoint, Encoding.UTF8.GetBytes(payload), headers, token, 25, direct: true);
             var respObj = JObject.Parse(Encoding.UTF8.GetString(rawResp))["Response"] as JObject;
             if (respObj == null)
                 throw new LovePlusAiServiceException("语音识别服务返回格式异常");

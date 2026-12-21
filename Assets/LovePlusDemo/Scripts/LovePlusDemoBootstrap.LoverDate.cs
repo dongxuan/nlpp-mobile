@@ -112,6 +112,7 @@ namespace LovePlus.Demo
             }
             var calendar = new LovePlusLoverCalendar(transaction.StoryMode.Profile,
                 transaction.Progression.ProfileConfessionDate, transaction.Progression.LoverMode.GirlId);
+            if (!viewedDate.HasValue && !entry.IsSkip) entry.CompanionLook = CompanionDateLook();
             loverDateSession = new LovePlusLoverDateSession(transaction.ScenarioState, transaction.Progression,
                 transaction.StoryMode.Profile, entry, LovePlusFriendConditionDatabase.LoadFromResources(),
                 LovePlusLoverDateMailRequests.FromGameState(transaction.ScenarioState),
@@ -163,9 +164,15 @@ namespace LovePlus.Demo
             loverDateFreeTime = new LovePlusLoverFreeTimeSession((owner, generation) =>
             {
                 loverDateFreeTimePanel.Show(owner, generation);
+                if (!dateOwner.Entry.IsSkip && !dateOwner.Date.IsReplay)
+                    OfferMeeting(loverDateFreeTimePanel.Root, true);
                 storyPhotographyButton?.gameObject.SetActive(false);
                 loverDateExit?.transform.SetAsLastSibling();
-            }, loverDateFreeTimePanel.Close);
+            }, generation =>
+            {
+                if (meetingChannel == "约会") EndMeeting();
+                loverDateFreeTimePanel.Close(generation);
+            });
             loverDateFreeTime.BindPresentationUpdates();
             loverDateFreeTime.BindCameraPreparation(() =>
                 loverDateSession?.StoryCamera?.PrepareForFreeTime() != false);
@@ -304,9 +311,12 @@ namespace LovePlus.Demo
                     scenarioRuntimeCompleted = true;
                     scenarioRunSucceeded = true;
                     var hasReplay = loverDateReturn?.HasReplayDiary == true;
+                    var companionDate = CompanionDateSummary(session);
                     StopOriginalScenario();
+                    var dateOwner = persistentSession;
                     ShowLoverHome();
                     if (!hasReplay) loverHomeStatus.text = "约会已完成。今天的日记没有记录本次约会回放。";
+                    StageCompanionDate(dateOwner, session.Entry.ExecutedAt, companionDate);
                 }
                 else
                 {
