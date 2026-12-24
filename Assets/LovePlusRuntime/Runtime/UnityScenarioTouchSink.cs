@@ -150,7 +150,7 @@ namespace LovePlus.Scenario
 
         private void Update()
         {
-            if (waits.Count == 0) return;
+            if (waits.Count == 0 || UnityRenewalSkinshipInput.CameraGestureActive) return;
             // Touch takes precedence over Unity's synthesized mouse event.
             if (Input.touchCount > 0)
             {

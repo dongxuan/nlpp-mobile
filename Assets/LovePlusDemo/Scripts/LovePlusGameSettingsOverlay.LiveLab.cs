@@ -39,7 +39,49 @@ namespace LovePlus.Demo
         private double labStart;
         private bool labRunning;
 
-        private void ExitLab() => OpenTools();
+        private bool framingPreview;
+        private int labFramingRevision;
+        private LovePlusTexturedButton interactionCamera, gestureCamera;
+
+        private void RefreshCameraSwitches()
+        {
+            interactionCamera.Label.text = "亲密互动用原版镜头　" + (interactionCamera.Selected ? "开" : "关");
+            gestureCamera.Label.text = "三指触屏重置并保存镜头　" + (gestureCamera.Selected ? "开" : "关");
+        }
+        private RectTransform labHeader, labFooter, framingHeader, framingFooter;
+        private Slider framingHeight, framingDistance;
+        private Text heightLabel, distanceLabel, framingStatus;
+
+        private void ExitLab()
+        {
+            if (framingPreview) CloseSubpage();
+            else OpenTools();
+        }
+
+        private void RefreshFraming()
+        {
+            heightLabel.text = $"人物高度  {framingHeight.value:+0;-0;0}%";
+            distanceLabel.text = $"镜头距离  {framingDistance.value:0}%";
+            FrameLab();
+        }
+
+        private void PreparePreview()
+        {
+            labHeader.gameObject.SetActive(!framingPreview);
+            labFooter.gameObject.SetActive(!framingPreview);
+            framingHeader.gameObject.SetActive(framingPreview);
+            framingFooter.gameObject.SetActive(framingPreview);
+            var rect = labImage.rectTransform;
+            rect.offsetMin = new Vector2(0, framingPreview ? 104 : 0);
+            rect.offsetMax = new Vector2(0, framingPreview ? -94 : 0);
+            if (!framingPreview) return;
+            interactionCamera.Selected = settings.OriginalCameraForInteraction;
+            gestureCamera.Selected = settings.OriginalCameraOnThreeFingers;
+            RefreshCameraSwitches();
+            framingHeight.SetValueWithoutNotify(settings.CharacterHeightPercent);
+            framingDistance.SetValueWithoutNotify(settings.CameraDistancePercent);
+            RefreshFraming();
+        }
 
         private void BuildLab()
         {
@@ -61,8 +103,8 @@ namespace LovePlus.Demo
                 bar.gameObject.AddComponent<Image>().color = new Color32(248, 253, 255, 240);
                 return bar;
             }
-            var top = Bar("Lab Header", 1, 100);
-            var bottom = Bar("Lab Footer", 0, 144);
+            var top = labHeader = Bar("Lab Header", 1, 100);
+            var bottom = labFooter = Bar("Lab Footer", 0, 144);
             LovePlusTexturedButton Key(RectTransform bar, string name, string text, float x, float y,
                 float width, Action action) => LovePlusTexturedButton.Create(bar, font, "Lab " + name, text,
                     new Vector2(x,y), new Vector2(width,23), action, fontSize:10);
@@ -122,6 +164,54 @@ namespace LovePlus.Demo
                 labSamples = labSamples == 1 ? 2 : labSamples == 2 ? 4 : 1;
                 ResizeLab();
             });
+            framingHeader = Bar("Framing Header", 1, 94);
+            framingFooter = Bar("Framing Footer", 0, 104);
+            for (int i = 0; i < 3; i++)
+            {
+                int id = i;
+                Key(framingHeader, "Preview Girl " + i, new[]{"爱花","凛子","宁宁"}[i],
+                    -87 + i * 58, 29, 54, () => LoadLabGirl(id));
+            }
+            Key(framingHeader, "Finish", "完成", 87, 29, 54, ExitLab);
+            interactionCamera = Key(framingHeader, "Interaction Camera", "", 0, 0, 226, () =>
+            {
+                interactionCamera.Selected = !interactionCamera.Selected;
+                RefreshCameraSwitches();
+            });
+            gestureCamera = Key(framingHeader, "Gesture Camera", "", 0, -29, 226, () =>
+            {
+                gestureCamera.Selected = !gestureCamera.Selected;
+                RefreshCameraSwitches();
+            });
+            framingStatus = SettingsLabel(framingFooter, "Preview Status", "", 10,
+                new Vector2(0, 41), new Vector2(232, 18), TextAnchor.MiddleCenter);
+            Slider Control(string id, int y, int min, int max, out Text label)
+            {
+                label = SettingsLabel(framingFooter, id + " Label", "", 10, new Vector2(-63, y),
+                    new Vector2(96, 22), TextAnchor.MiddleLeft);
+                var slider = CreateSoundDisplaySlider(framingFooter, id, y, max);
+                slider.minValue = min;
+                slider.wholeNumbers = true;
+                slider.onValueChanged.AddListener(_ => RefreshFraming());
+                return slider;
+            }
+            framingHeight = Control("Character Height", 20, -LovePlusCharacterFraming.HeightLimit,
+                LovePlusCharacterFraming.HeightLimit, out heightLabel);
+            framingDistance = Control("Camera Distance", -5, LovePlusCharacterFraming.Near,
+                LovePlusCharacterFraming.Far, out distanceLabel);
+            Key(framingFooter, "Reset Framing", "恢复默认", 59, -33, 104, () =>
+            {
+                interactionCamera.Selected = gestureCamera.Selected = true;
+                RefreshCameraSwitches();
+                framingHeight.SetValueWithoutNotify(0);
+                framingDistance.SetValueWithoutNotify(100);
+                RefreshFraming();
+            });
+            Key(framingFooter, "Preview Zoom", "切换景别", -59, -33, 104, () =>
+            {
+                labDistance = (labDistance + 1) % 3;
+                FrameLab();
+            });
             labPage.SetActive(false);
         }
 
@@ -138,6 +228,8 @@ namespace LovePlus.Demo
             labScale = settings.ResolutionPercent;
             labSamples = settings.WorldSamples;
             labDistance = labRotation = 0;
+            PreparePreview();
+            if (framingPreview) labDistance = 1;
             labStage = new GameObject("Live Preview Stage");
             labStage.transform.position = new Vector3(100,0,0);
             labCamera = labStage.AddComponent<Camera>();
@@ -184,6 +276,7 @@ namespace LovePlus.Demo
         {
             int version = ++labVersion;
             labStatus.text = "正在加载人物…";
+            framingStatus.text = labStatus.text;
             var request = LovePlusResources.LoadAsync<GameObject>(LovePlusDemoBootstrap.OpeningCharacterResources[id]);
             request.completed += result =>
             {
@@ -237,6 +330,7 @@ namespace LovePlus.Demo
                 DisposeLabObject(next);
                 Debug.LogException(ex);
                 labStatus.text = "人物加载失败，请检查资源包";
+                framingStatus.text = labStatus.text;
             }
         }
 
@@ -256,10 +350,20 @@ namespace LovePlus.Demo
 
         private void FrameLab()
         {
+            labFramingRevision = LovePlusCharacterFraming.Revision;
             if (labActor == null) return;
             labActor.transform.rotation = Quaternion.Euler(0,180 + labRotation*45,0);
-            labCamera.orthographicSize = new[]{.43f,.78f,1.36f}[labDistance];
-            labCamera.transform.position = new Vector3(100,new[]{1.31f,1.07f,.65f}[labDistance],0);
+            var size = new[]{.43f,.78f,1.36f}[labDistance];
+            var center = new Vector3(100,new[]{1.31f,1.07f,.65f}[labDistance],0);
+            if (framingPreview)
+            {
+                LovePlusCharacterFraming.Orthographic(labCamera, size, center,
+                    (int)framingHeight.value, (int)framingDistance.value);
+                var girl = new[]{"爱花","凛子","宁宁"}[labGirl];
+                var shot = new[]{"近景","半身","全身"}[labDistance];
+                framingStatus.text = $"{girl} · {shot}预览    向右上移 / 拉远";
+            }
+            else LovePlusCharacterFraming.Orthographic(labCamera, size, center);
             labAngle.Label.text = new[]{"正面","斜侧","侧面"}[labRotation];
             labZoom.Label.text = new[]{"近景","半身","全身"}[labDistance];
             UpdateLabControls();
@@ -362,9 +466,30 @@ namespace LovePlus.Demo
             UpdateLabControls();
         }
 
+        internal bool HandlePreviewCameraGesture()
+        {
+            if (!framingPreview || !labRunning) return false;
+            if (!gestureCamera.Selected) return true;
+            framingHeight.SetValueWithoutNotify(0);
+            framingDistance.SetValueWithoutNotify(100);
+            RefreshFraming();
+            settings.OriginalCameraOnThreeFingers = true;
+            settings.ResetCameraByGesture();
+            CommitChange();
+            framingStatus.text = "已恢复并保存原版镜头";
+            return true;
+        }
+
         private void TickLab()
         {
             if (labTexture == null) return;
+            if (!framingPreview && labFramingRevision != LovePlusCharacterFraming.Revision) FrameLab();
+            if (framingPreview)
+            {
+                var rect = labImage.rectTransform.rect;
+                if (rect.height > 0 && rect.width > 0) labCamera.aspect = rect.width / rect.height;
+                return;
+            }
             double now = Time.realtimeSinceStartupAsDouble;
             bool timing = FrameTimingManager.IsFeatureEnabled();
             if (timing) FrameTimingManager.CaptureFrameTimings();
@@ -408,6 +533,16 @@ namespace LovePlus.Demo
             DisposeLabObject(labActor);
             labStage = labActor = null;
             if (labTexture != null) { labTexture.Release(); DisposeLabObject(labTexture); labTexture = null; }
+            if (framingPreview)
+            {
+                framingPreview = false;
+                // Commit pending edits on exit, including the system Back button.
+                settings.OriginalCameraForInteraction = interactionCamera.Selected;
+                settings.OriginalCameraOnThreeFingers = gestureCamera.Selected;
+                settings.CharacterHeightPercent = (int)framingHeight.value;
+                settings.CameraDistancePercent = (int)framingDistance.value;
+                CommitChange();
+            }
             if (diagnosticPage != null) RefreshDiagnostics();
         }
     }

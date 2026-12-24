@@ -32,6 +32,10 @@ namespace LovePlus.Demo
         public bool BlurSceneBackgrounds;
         public int ResolutionPercent = 100;
         public int WorldSamples = 1;
+        public int CharacterHeightPercent;
+        public int CameraDistancePercent = 100;
+        public bool OriginalCameraForInteraction = true;
+        public bool OriginalCameraOnThreeFingers = true;
         public int HairQuality = 0; // 0 original, 1 exact specialization, 2 diffuse only
         public static bool ValidScale(int value) => value >= 50 && value <= 100 && value % 5 == 0;
         [Flags]
@@ -83,6 +87,10 @@ namespace LovePlus.Demo
         {
             if ((Optimizations & ~Optimization.All) != 0) Optimizations = Optimization.None;
             if (Array.IndexOf(FrameRates, TargetFps) < 0) TargetFps = DefaultTargetFps;
+            CharacterHeightPercent = Mathf.Clamp(CharacterHeightPercent,
+                -LovePlusCharacterFraming.HeightLimit, LovePlusCharacterFraming.HeightLimit);
+            CameraDistancePercent = Mathf.Clamp(CameraDistancePercent,
+                LovePlusCharacterFraming.Near, LovePlusCharacterFraming.Far);
             if (HairQuality < 0 || HairQuality > 2) HairQuality = 0;
             if (WorldSamples != 2 && WorldSamples != 4) WorldSamples = 1;
             if (!ValidScale(ResolutionPercent))
@@ -121,10 +129,22 @@ namespace LovePlus.Demo
             DebugUnlockAllGallery = false;
         }
 
+        internal bool ResetCameraByGesture()
+        {
+            if (!OriginalCameraOnThreeFingers ||
+                (CharacterHeightPercent == 0 && CameraDistancePercent == 100)) return false;
+            CharacterHeightPercent = 0;
+            CameraDistancePercent = 100;
+            return true;
+        }
+
         public void ResetGraphics()
         {
             Optimizations = Optimization.None;
             TargetFps = DefaultTargetFps;
+            CharacterHeightPercent = 0;
+            CameraDistancePercent = 100;
+            OriginalCameraForInteraction = OriginalCameraOnThreeFingers = true;
             HairQuality = 0;
             WorldSamples = 1;
             ResolutionPercent = 100;
@@ -171,6 +191,10 @@ namespace LovePlus.Demo
                     legacyHighDefinitionAssets) != 0,
                 Optimizations = (LovePlusGameSettingsState.Optimization)readInt(Prefix + "Optimizations", 0),
                 TargetFps = readInt(Prefix + "TargetFps", LovePlusGameSettingsState.DefaultTargetFps),
+                OriginalCameraForInteraction = readInt(Prefix + "OriginalCameraForInteraction", 1) != 0,
+                OriginalCameraOnThreeFingers = readInt(Prefix + "OriginalCameraOnThreeFingers", 1) != 0,
+                CharacterHeightPercent = readInt(Prefix + "CharacterHeightPercent", 0),
+                CameraDistancePercent = readInt(Prefix + "CameraDistancePercent", 100),
                 HairQuality = readInt(Prefix + "HairQuality", 0),
                 WorldSamples = readInt(Prefix + "WorldSamples", readInt(Prefix + "WorldAA", 0) == 1 ? 4 : 1),
                 ResolutionPercent = readInt(Prefix + "ResolutionPercent", 100),
@@ -217,6 +241,10 @@ namespace LovePlus.Demo
                 settings.UseHighDefinitionCg ? 1 : 0);
             writeInt(Prefix + "Optimizations", (int)settings.Optimizations);
             writeInt(Prefix + "TargetFps", settings.TargetFps);
+            writeInt(Prefix + "OriginalCameraForInteraction", settings.OriginalCameraForInteraction ? 1 : 0);
+            writeInt(Prefix + "OriginalCameraOnThreeFingers", settings.OriginalCameraOnThreeFingers ? 1 : 0);
+            writeInt(Prefix + "CharacterHeightPercent", settings.CharacterHeightPercent);
+            writeInt(Prefix + "CameraDistancePercent", settings.CameraDistancePercent);
             writeInt(Prefix + "HairQuality", settings.HairQuality);
             writeInt(Prefix + "WorldSamples", settings.WorldSamples);
             writeInt(Prefix + "ResolutionPercent", settings.ResolutionPercent);

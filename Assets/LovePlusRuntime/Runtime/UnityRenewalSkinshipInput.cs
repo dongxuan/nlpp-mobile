@@ -10,6 +10,23 @@ namespace LovePlus.Scenario
     /// </summary>
     public sealed class UnityRenewalSkinshipInput : MonoBehaviour
     {
+        internal static bool CameraGestureEnabled { get; set; }
+        internal static bool CameraGestureActive => CameraGestureEnabled && ThreeFingersHeld();
+
+        internal static bool ThreeFingersHeld()
+        {
+            int count = Input.touchCount;
+            if (count < 3) return false;
+            int held = 0;
+            for (int i = 0; i < count; i++)
+            {
+                var phase = Input.GetTouch(i).phase;
+                if (phase != TouchPhase.Ended && phase != TouchPhase.Canceled && ++held >= 3)
+                    return true;
+            }
+            return false;
+        }
+
         private Func<Vector2, byte> hitRegion;
         private Action<LovePlusRenewalKissInput> sample;
         private Action cancelled;
@@ -114,6 +131,12 @@ namespace LovePlus.Scenario
             if (resumeRequiresRelease)
             {
                 if (Input.touchCount == 0 && !Input.GetMouseButton(0)) resumeRequiresRelease = false;
+                return;
+            }
+            // Do not translate a camera gesture into a kiss on release.
+            if (CameraGestureActive)
+            {
+                ResetContact();
                 return;
             }
             if (Input.touchCount > 0)

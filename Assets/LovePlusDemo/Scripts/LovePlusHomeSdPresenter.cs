@@ -265,9 +265,15 @@ namespace LovePlus.Demo
             animation.Play(state.motion); elapsed = 0; nextFace = nextSound = 0; face = null;
             Sample();
         }
+        private int framingRevision;
         private void Update()
         {
             if (!IsReady || stage == null) return;
+            if (framingRevision != LovePlusCharacterFraming.Revision)
+            {
+                Frame();
+                lastRenderedFrame = int.MinValue;
+            }
             elapsed += Time.unscaledDeltaTime;
             if (phase == 3)
             {
@@ -394,11 +400,13 @@ namespace LovePlus.Demo
             if (camera == null || !hasFramingBounds) return;
             var bounds = framingBounds;
             camera.aspect = (float)target.width / target.height;
-            camera.orthographicSize = Mathf.Max(.1f, bounds.size.y * .56f,
+            var size = Mathf.Max(.1f, bounds.size.y * .56f,
                 bounds.size.x / (2 * camera.aspect) * 1.1f);
-            camera.transform.position = new Vector3(bounds.center.x, bounds.center.y,
+            var center = new Vector3(bounds.center.x, bounds.center.y,
                 bounds.max.z + Mathf.Max(.1f, Mathf.Max(bounds.size.x, bounds.size.y)) * 2.2f);
             camera.transform.rotation = Quaternion.Euler(0, 180, 0);
+            framingRevision = LovePlusCharacterFraming.Revision;
+            LovePlusCharacterFraming.Orthographic(camera, size, center);
         }
         private void OnRectTransformDimensionsChange()
         {

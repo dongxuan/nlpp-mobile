@@ -12127,6 +12127,8 @@ namespace LovePlus.Demo
                 return;
             }
             gameSettings.Clamp();
+            UnityRenewalSkinshipInput.CameraGestureEnabled = gameSettings.OriginalCameraOnThreeFingers;
+            RefreshCharacterFraming();
 #if UNITY_ANDROID || UNITY_EDITOR
             // QualitySettings.vSyncCount > 0 overrides Application.targetFrameRate
             // and locks Android Swappy to the boot 60Hz VSync period.

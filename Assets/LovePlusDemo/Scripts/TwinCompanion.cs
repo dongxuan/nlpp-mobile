@@ -53,6 +53,8 @@ namespace LovePlus.Demo.Bee
         }
 
         Camera portrait;
+        Vector3 portraitCenter;
+        int framingRevision;
         RenderTexture picture;
         LovePlusCharacterPresentationController motion;
         LovePlusVoiceLipSync lips;
@@ -196,7 +198,8 @@ namespace LovePlus.Demo.Bee
             cameraObject.transform.localPosition=new Vector3(0,partner==1?1.21f:1.31f,0);
             portrait=cameraObject.AddComponent<Camera>();
             portrait.orthographic=true;
-            portrait.orthographicSize=.425f;
+            portraitCenter = cameraObject.transform.position;
+            FramePortrait();
             portrait.clearFlags=CameraClearFlags.SolidColor;
             portrait.backgroundColor=Color.white;
             portrait.cullingMask=1<<31;
@@ -376,8 +379,15 @@ namespace LovePlus.Demo.Bee
             else Ask(false);
         }
 
+        void FramePortrait()
+        {
+            framingRevision = LovePlusCharacterFraming.Revision;
+            LovePlusCharacterFraming.Orthographic(portrait, .425f, portraitCenter);
+        }
+
         void CompanionUpdate()
         {
+            if (portrait && framingRevision != LovePlusCharacterFraming.Revision) FramePortrait();
             if(!Vertical || paused) return;
             if(!ready)
             {

@@ -77,8 +77,44 @@ namespace LovePlus.Demo
             PublishProcessRenewalEyes(host);
         }
 
+        private bool renewalKissModelActive;
+
+        private bool InCameraInteraction()
+        {
+            var runtime = scenarioDriver?.Runtime;
+            return legacyKissHudHidden || GetRegisteredLegacySkinship(runtime)?.Active == true ||
+                (loverRenewalHost != null && (loverRenewalInputOwner != null || renewalKissModelActive ||
+                    renewalInterludeCommand != 0 ||
+                    (loverRenewalHost.ProgressRequested && loverRenewalHost.NativeResult == 0)));
+        }
+
+        private bool cameraGestureHeld;
+
+        private void UpdateCameraGesture()
+        {
+            bool held = UnityRenewalSkinshipInput.ThreeFingersHeld();
+            if (held == cameraGestureHeld) return;
+            cameraGestureHeld = held;
+            if (!held || gameSettings == null) return;
+#if UNITY_ANDROID || UNITY_EDITOR
+            // The preview owns its pending switches until the player leaves it.
+            if (settingsOverlay != null && settingsOverlay.HandlePreviewCameraGesture()) return;
+#endif
+            if (gameSettings.ResetCameraByGesture()) LovePlusGameSettingsStore.Save(gameSettings);
+        }
+
+        private void RefreshCharacterFraming()
+        {
+            if (gameSettings == null) return;
+            if (LovePlusCharacterFraming.Configure(gameSettings,
+                gameSettings.OriginalCameraForInteraction && InCameraInteraction()) &&
+                worldCamera != null && !worldCamera.orthographic)
+                cameraPresentation?.RefreshViewport();
+        }
+
         private void BeginRenewalKissModelPresentation()
         {
+            renewalKissModelActive = true;
             if (IsExternalFashionSurfaceActive())
                 scenarioFashionSession.BeginRenewalKissPresentation(loverRenewalHost.ShortKiss.Enabled);
             else
@@ -92,6 +128,7 @@ namespace LovePlus.Demo
 
         private void EndRenewalKissModelPresentation()
         {
+            renewalKissModelActive = false;
             if (loverRenewalKissHeadMaterial != null)
                 loverRenewalKissHeadMaterial.SetKissPlaybackOverride(null);
             loverRenewalKissHeadMaterial = null;

@@ -330,10 +330,12 @@ namespace LovePlus.Demo
             ApplyCameraFrame();
         }
 
+        private int framingRevision;
+
         private void Update()
         {
             externalSession?.Tick(Time.unscaledDeltaTime);
-            if (UpdateInspectionCameraViewport())
+            if (UpdateInspectionCameraViewport() || framingRevision != LovePlusCharacterFraming.Revision)
             {
                 ApplyCameraFrame();
             }
@@ -749,6 +751,7 @@ namespace LovePlus.Demo
 
         private void ApplyCameraFrame()
         {
+            framingRevision = LovePlusCharacterFraming.Revision;
             if (!hasBounds || worldCamera == null)
             {
                 return;
@@ -772,19 +775,18 @@ namespace LovePlus.Demo
             }
 
             worldCamera.orthographic = true;
-            worldCamera.orthographicSize = Mathf.Max(
+            var size = Mathf.Max(
                 0.04f,
                 baseSize * zoomMultiplier);
             worldCamera.nearClipPlane = 0.01f;
             worldCamera.farClipPlane = 30f;
             worldCamera.clearFlags = CameraClearFlags.SolidColor;
             worldCamera.backgroundColor = new Color(0.91f, 0.96f, 0.96f);
-            worldCamera.transform.SetPositionAndRotation(
-                new Vector3(
+            worldCamera.transform.rotation = Quaternion.identity;
+            LovePlusCharacterFraming.Orthographic(worldCamera, size, new Vector3(
                     target.center.x,
                     target.center.y,
-                    wholeBodyBounds.min.z - 5f),
-                Quaternion.identity);
+                    wholeBodyBounds.min.z - 5f));
         }
 
         private void RefreshAppearanceSummary()

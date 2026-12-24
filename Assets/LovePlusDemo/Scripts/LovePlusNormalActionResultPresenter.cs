@@ -149,6 +149,7 @@ namespace LovePlus.Demo
         private Camera sdCamera;
         private RenderTexture sdRenderTexture;
         private float sdReferenceOrthographicSize;
+        private Vector3 sdReferenceCenter;
         private GltfImport sdImporter;
         private Animation sdAnimation;
         private string sdActionClip;
@@ -1107,6 +1108,7 @@ namespace LovePlus.Demo
             UpdateSdCameraProjection();
         }
 
+        private int framingRevision;
         private void UpdateSdCameraProjection()
         {
             if (sdCamera == null || sdReferenceOrthographicSize <= 0f) return;
@@ -1116,7 +1118,9 @@ namespace LovePlus.Demo
             // screens leave extra room for the tallest pose of the jump.
             sdCamera.aspect = viewport.x / viewport.y;
             var referenceSize = Mathf.Min(SdReferenceViewportSize, viewport.y / SdVerticalMotionRoom);
-            sdCamera.orthographicSize = sdReferenceOrthographicSize * (viewport.y / referenceSize);
+            framingRevision = LovePlusCharacterFraming.Revision;
+            LovePlusCharacterFraming.Orthographic(sdCamera,
+                sdReferenceOrthographicSize * (viewport.y / referenceSize), sdReferenceCenter);
         }
 
         private Graphic CreateRounded(string name, Transform parent, Vector2 position, Vector2 size, Color color, float radius)
@@ -1511,6 +1515,7 @@ namespace LovePlus.Demo
 
         private void UpdateSdAnimation()
         {
+            if (framingRevision != LovePlusCharacterFraming.Revision) UpdateSdCameraProjection();
             if (sdAnimation == null || sdWorldRoot == null || !sdWorldRoot.activeInHierarchy)
             {
                 return;
@@ -1643,12 +1648,12 @@ namespace LovePlus.Demo
             }
             var size = Mathf.Max(0.1f, Mathf.Max(bounds.size.x, bounds.size.y));
             sdReferenceOrthographicSize = Mathf.Max(0.1f, bounds.size.y * 0.68f);
-            UpdateSdCameraProjection();
-            sdCamera.transform.position = new Vector3(
+            sdReferenceCenter = new Vector3(
                 bounds.center.x,
                 bounds.center.y,
                 bounds.max.z + size * 2.2f);
             sdCamera.transform.rotation = Quaternion.Euler(0f, 180f, 0f);
+            UpdateSdCameraProjection();
         }
 
         private void CancelSdLoad()

@@ -453,14 +453,11 @@ namespace LovePlus.Demo
             var cameraPosition = previewCamera.transform.position;
             cameraPosition.x = bounds.center.x;
             cameraPosition.y = bounds.center.y;
-            previewCamera.transform.position = cameraPosition;
             var verticalSize = bounds.extents.y * 1.12f;
             var horizontalSize = bounds.extents.x /
                 Mathf.Max(0.1f, previewCamera.aspect) * 1.12f;
-            previewCamera.orthographicSize = Mathf.Clamp(
-                Mathf.Max(verticalSize, horizontalSize),
-                0.24f,
-                3.2f);
+            LovePlusCharacterFraming.Orthographic(previewCamera,
+                Mathf.Clamp(Mathf.Max(verticalSize, horizontalSize), .24f, 3.2f), cameraPosition);
         }
 
         public void ResetPreviewView()

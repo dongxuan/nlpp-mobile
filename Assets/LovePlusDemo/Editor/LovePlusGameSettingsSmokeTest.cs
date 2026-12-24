@@ -119,6 +119,45 @@ namespace LovePlus.Demo.Editor
                 UnityEngine.Object.DestroyImmediate(graphicsShot);
                 if (System.Environment.GetEnvironmentVariable("LOVEPLUS_LAB_TEST") == "1")
                 {
+                    ClickTest("Character Framing");
+                    var height = RequireTransform(root, "Character Height").GetComponent<Slider>();
+                    var distance = RequireTransform(root, "Camera Distance").GetComponent<Slider>();
+                    Require(height.gameObject.activeInHierarchy && distance.gameObject.activeInHierarchy,
+                        "Missing global framing controls.");
+                    Canvas.ForceUpdateCanvases();
+                    typeof(LovePlusGameSettingsOverlay).GetMethod("TickLab",
+                        BindingFlags.Instance | BindingFlags.NonPublic).Invoke(overlay, null);
+                    LabShot("framing-default");
+                    var auto = RequireTransform(root, "Lab Interaction Camera").GetComponent<LovePlusTexturedButton>();
+                    var gesture = RequireTransform(root, "Lab Gesture Camera").GetComponent<LovePlusTexturedButton>();
+                    Require(auto.Selected && gesture.Selected, "Original camera defaults");
+                    ClickTest("Lab Interaction Camera");
+                    Require(!auto.Selected && gesture.Selected, "Interaction switch changed gesture");
+                    ClickTest("Lab Gesture Camera");
+                    Require(!auto.Selected && !gesture.Selected, "Gesture switch failed");
+                    height.value = 12;
+                    distance.value = 160;
+                    LabShot("framing-adjusted");
+                    overlay.Back();
+                    Require(state.CharacterHeightPercent == 12 && state.CameraDistancePercent == 160,
+                        "Back did not save framing.");
+                    ClickTest("Character Framing");
+                    Require(!auto.Selected && !gesture.Selected && height.value == 12 && distance.value == 160, "Preview lost settings.");
+                    Require(overlay.HandlePreviewCameraGesture() && height.value == 12 && distance.value == 160,
+                        "Disabled gesture changed the preview");
+                    ClickTest("Lab Gesture Camera");
+                    Require(overlay.HandlePreviewCameraGesture() && height.value == 0 && distance.value == 100 &&
+                        !auto.Selected && gesture.Selected && state.CharacterHeightPercent == 0 &&
+                        state.CameraDistancePercent == 100, "Gesture did not reset and save the preview");
+                    overlay.Back();
+                    ClickTest("Character Framing");
+                    Require(!auto.Selected && gesture.Selected && height.value == 0 && distance.value == 100,
+                        "Closing preview undid gesture or changed a switch");
+                    ClickTest("Lab Reset Framing");
+                    ClickTest("Lab Finish");
+                    Require(state.OriginalCameraForInteraction && state.OriginalCameraOnThreeFingers &&
+                        state.CharacterHeightPercent == 0 && state.CameraDistancePercent == 100,
+                        "Framing reset failed.");
                     ClickTest("Developer Tools");
                     RequireTransform(root, "Graphics Lab").GetComponent<Button>().onClick.Invoke();
                     Require(RequireTransform(root, "Live Lab").gameObject.activeInHierarchy, "Lab shortcut failed.");
@@ -203,6 +242,20 @@ namespace LovePlus.Demo.Editor
                 preview.ReadPixels(new Rect(0, 0, 720, 1600), 0, 0); preview.Apply();
                 System.IO.File.WriteAllBytes(System.IO.Path.Combine(output, "experimental.png"), preview.EncodeToPNG());
                 UnityEngine.Object.DestroyImmediate(preview);
+                void LabShot(string name)
+                {
+                    var image = RequireTransform(root, "Live Portrait").GetComponent<RawImage>();
+                    var cam = GameObject.Find("Live Preview Stage").GetComponent<Camera>();
+                    Require(cam.targetTexture != null && image.texture == cam.targetTexture && GameObject.Find("Live Actor") != null,"No actor");
+                    cam.Render();
+                    Canvas.ForceUpdateCanvases();
+                    camera.Render();
+                    var pic = new Texture2D(720,1600,TextureFormat.RGB24,false);
+                    RenderTexture.active = target;
+                    pic.ReadPixels(new Rect(0,0,720,1600),0,0); pic.Apply();
+                    System.IO.File.WriteAllBytes(System.IO.Path.Combine(output,name+".png"),pic.EncodeToPNG());
+                    UnityEngine.Object.DestroyImmediate(pic);
+                }
                 void ClickTest(string key) => RequireTransform(root, key).GetComponent<Button>().onClick.Invoke();
                 ClickTest("Close Optimizations");
                 ClickTest("Developer Tools");
@@ -226,20 +279,6 @@ namespace LovePlus.Demo.Editor
                 {
                     ClickTest("Graphics Lab");
                     foreach (var node in root.GetComponentsInChildren<Transform>(true)) node.gameObject.layer = 30;
-                    void LabShot(string name)
-                    {
-                        var image = RequireTransform(root, "Live Portrait").GetComponent<RawImage>();
-                        var cam = GameObject.Find("Live Preview Stage").GetComponent<Camera>();
-                        Require(cam.targetTexture != null && image.texture == cam.targetTexture && GameObject.Find("Live Actor") != null,"No actor");
-                        cam.Render();
-                        Canvas.ForceUpdateCanvases();
-                        camera.Render();
-                        var pic = new Texture2D(720,1600,TextureFormat.RGB24,false);
-                        RenderTexture.active = target;
-                        pic.ReadPixels(new Rect(0,0,720,1600),0,0); pic.Apply();
-                        System.IO.File.WriteAllBytes(System.IO.Path.Combine(output,name+".png"),pic.EncodeToPNG());
-                        UnityEngine.Object.DestroyImmediate(pic);
-                    }
                     void VerifyProbes(string girl)
                     {
                         ClickTest("Lab Test 0");
@@ -1075,6 +1114,85 @@ namespace LovePlus.Demo.Editor
             }
         }
 
+        public static void RunCharacterFraming()
+        {
+            var values = new Dictionary<string, int>();
+            LovePlusGameSettingsState Read() => LovePlusGameSettingsStore.Load(
+                (k, v) => values.TryGetValue(k, out var n) ? n : v, (_, v) => v, values.ContainsKey);
+            var state = Read();
+            Require(state.CharacterHeightPercent == 0 && state.CameraDistancePercent == 100, "Legacy settings");
+            Require(state.OriginalCameraForInteraction && state.OriginalCameraOnThreeFingers, "Legacy switch defaults");
+            state.OriginalCameraForInteraction = false;
+            state.CharacterHeightPercent = 12;
+            state.CameraDistancePercent = 160;
+            LovePlusGameSettingsStore.Save(state, (k,v) => values[k] = v, (_,__) => {}, k => values.Remove(k), () => {});
+            state = Read();
+            Require(state.CharacterHeightPercent == 12 && state.CameraDistancePercent == 160, "Framing persistence");
+            Require(!state.OriginalCameraForInteraction && state.OriginalCameraOnThreeFingers, "Independent persistence");
+            var host = new GameObject("Framing test", typeof(Camera));
+            try
+            {
+                var camera = host.GetComponent<Camera>();
+                camera.aspect = .5f;
+                LovePlusCharacterFraming.Configure(state);
+                var target = Vector3.forward * 3;
+                var rotation = Quaternion.Euler(0, 0, 20);
+                var right = rotation * Vector3.right;
+                foreach (bool ortho in new[] { false, true })
+                for (int i = 0; i < 2; i++)
+                {
+                    camera.orthographic = ortho;
+                    camera.transform.rotation = rotation;
+                    if (ortho) LovePlusCharacterFraming.Orthographic(camera, 3, Vector3.zero);
+                    else
+                    {
+                        var position = Vector3.zero;
+                        var focus = target;
+                        float degrees = 90;
+                        LovePlusCharacterFraming.Perspective(ref position, ref focus, rotation, ref degrees);
+                        camera.fieldOfView = degrees;
+                        camera.transform.position = position;
+                    }
+                    var point = camera.WorldToViewportPoint(target + right);
+                    Require(Mathf.Abs(point.y - .62f) < .0001f &&
+                        Mathf.Abs(point.x - (.5f + 1f / 4.8f)) < .0001f, "Framing drift " + point);
+                }
+                var custom = LovePlusCharacterFraming.FieldOfView(50);
+                Require(!LovePlusCharacterFraming.Configure(state, true), "Disabled automatic switch");
+                state.OriginalCameraForInteraction = true;
+                Require(LovePlusCharacterFraming.Configure(state, true), "Automatic switch");
+                var eye = Vector3.zero;
+                var aim = Vector3.forward;
+                float angle = 50;
+                LovePlusCharacterFraming.Perspective(ref eye, ref aim, Quaternion.identity, ref angle);
+                Require(eye == Vector3.zero && aim == Vector3.forward && angle == 50, "Original framing changed");
+                Require(LovePlusCharacterFraming.Configure(state, false) &&
+                    LovePlusCharacterFraming.FieldOfView(50) == custom && state.CharacterHeightPercent == 12 &&
+                    state.CameraDistancePercent == 160, "Custom framing not restored");
+                state.OriginalCameraOnThreeFingers = false;
+                Require(!state.ResetCameraByGesture() && state.CharacterHeightPercent == 12 &&
+                    state.CameraDistancePercent == 160, "Disabled gesture");
+                state.OriginalCameraOnThreeFingers = true;
+                LovePlusCharacterFraming.Configure(state, true);
+                Require(state.ResetCameraByGesture() && !state.ResetCameraByGesture(), "Gesture reset must be idempotent");
+                Require(!LovePlusCharacterFraming.Configure(state, false), "Interaction exit undid gesture reset");
+                state.OriginalCameraForInteraction = false;
+                LovePlusGameSettingsStore.Save(state, (k,v) => values[k] = v, (_,__) => {}, k => values.Remove(k), () => {});
+                state = Read();
+                Require(state.CharacterHeightPercent == 0 && state.CameraDistancePercent == 100 &&
+                    !state.OriginalCameraForInteraction && state.OriginalCameraOnThreeFingers, "Gesture reset did not persist");
+                state.ResetGraphics();
+                LovePlusCharacterFraming.Configure(state);
+                Require(LovePlusCharacterFraming.FieldOfView(50) == 50, "Default field of view");
+                Debug.Log("CHARACTER_FRAMING_OK");
+            }
+            finally
+            {
+                LovePlusCharacterFraming.Configure(new LovePlusGameSettingsState());
+                UnityEngine.Object.DestroyImmediate(host);
+            }
+        }
+
         private static void RunAll()
         {
             var clamped = new LovePlusGameSettingsState
@@ -1097,6 +1215,7 @@ namespace LovePlus.Demo.Editor
             clamped.ShowHelpEveryTime = true;
             clamped.ResetToDefaults();
             Require(!clamped.ShowHelpEveryTime, "Reset must restore Help once.");
+            RunCharacterFraming();
             VerifyHighDefinitionSettingsPersistence();
 
             foreach (var resource in new[]

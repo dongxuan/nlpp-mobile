@@ -73,8 +73,10 @@ namespace LovePlus.Demo
             // Title screen does not crop the head at the top of a240x320 view.
             portraitCamera.aspect = target.width / (float)target.height;
             if (nativeFieldOfView > 0f)
-                portraitCamera.fieldOfView = LovePlusCameraPresentationController.PortableVerticalFieldOfView(
-                    nativeFieldOfView, Mathf.Min(portraitCamera.aspect, 240f / 400f));
+                // The framing camera already supplies the adjusted position.
+                portraitCamera.fieldOfView = LovePlusCharacterFraming.FieldOfView(
+                    LovePlusCameraPresentationController.PortableVerticalFieldOfView(
+                        nativeFieldOfView, Mathf.Min(portraitCamera.aspect, 240f / 400f)));
         }
 
         public void Initialize(RawImage portraitImage)

@@ -742,6 +742,7 @@ namespace LovePlus.Demo
             Quaternion rotation)
         {
             worldCamera.orthographic = false;
+            LovePlusCharacterFraming.Perspective(ref position, ref lookAt, rotation, ref fieldOfView);
             worldCamera.transform.SetPositionAndRotation(position, rotation);
             worldCamera.fieldOfView = fieldOfView;
             currentLookAtWorld = lookAt;

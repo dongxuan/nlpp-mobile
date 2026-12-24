@@ -268,7 +268,13 @@ namespace LovePlus.Demo
             LovePlusTexturedButton.Create(panel, font, "Experimental Optimizations", "实验性优化  ›",
                 new Vector2(0, -65), new Vector2(198, 29), OpenOptimizations, fontSize: 11);
             LovePlusTexturedButton.Create(panel, font, "Developer Tools", "开发者工具  ›",
-                new Vector2(0, -100), new Vector2(198, 29), OpenTools, fontSize: 11);
+                new Vector2(51, -100), new Vector2(96, 29), OpenTools, fontSize: 11);
+            LovePlusTexturedButton.Create(panel, font, "Character Framing", "人物镜头  ›",
+                new Vector2(-51, -100), new Vector2(96, 29), () =>
+                {
+                    framingPreview = true;
+                    ShowSubpage(labPage);
+                }, fontSize: 11);
             LovePlusTexturedButton.Create(panel, font, "Reset Graphics", "恢复默认画质",
                 new Vector2(0, -134), new Vector2(198, 25), () =>
                 {
