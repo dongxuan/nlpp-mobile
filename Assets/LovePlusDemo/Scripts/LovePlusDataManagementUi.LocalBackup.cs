@@ -18,7 +18,8 @@ namespace LovePlus.Demo
             None,
             Menu,
             Import,
-            Export
+            Export,
+            Backup
         }
 
         private const float LocalImportPanelHeight = 336f;
@@ -52,12 +53,18 @@ namespace LovePlus.Demo
 #endif
 
         private string LocalTransferTitle =>
+            localMode == LocalTransferMode.Backup ? "启动备份" :
             localMode == LocalTransferMode.Import ? "导入存档" :
             localMode == LocalTransferMode.Export ? "导出存档" : "存档导入 / 导出";
 
         private float LocalTransferLayoutHeight =>
             localMode == LocalTransferMode.Import ? LocalImportPanelHeight :
-            localMode == LocalTransferMode.Export ? 406f : 160f;
+            localMode == LocalTransferMode.Export ? 406f :
+#if UNITY_ANDROID && !UNITY_EDITOR
+            localMode == LocalTransferMode.Backup ? 300f : 200f;
+#else
+            160f;
+#endif
 
         public void ShowLocalTransferMenu()
         {
@@ -156,7 +163,7 @@ namespace LovePlus.Demo
                 DismissLocalDialog();
                 return;
             }
-            if (localMode == LocalTransferMode.Import || localMode == LocalTransferMode.Export)
+            if (localMode != LocalTransferMode.Menu)
             {
                 PlaySoundEffect?.Invoke(0x0100031bu);
                 ShowLocalTransferMenu();
@@ -197,6 +204,11 @@ namespace LovePlus.Demo
         {
             switch (localMode)
             {
+#if UNITY_ANDROID && !UNITY_EDITOR
+                case LocalTransferMode.Backup:
+                    RenderStartupBackup();
+                    break;
+#endif
                 case LocalTransferMode.Menu:
                     RenderLocalMenu();
                     break;
@@ -211,8 +223,16 @@ namespace LovePlus.Demo
 
         private void RenderLocalMenu()
         {
+#if UNITY_ANDROID && !UNITY_EDITOR
+            const float offset = 28f;
+            LovePlusOptionMenuItem.Create(layout, font, "Startup Backup", "启动备份",
+                new Vector2(0, -56), () => { localMode = LocalTransferMode.Backup; Render(); },
+                alignment: TextAnchor.MiddleCenter);
+#else
+            const float offset = 0f;
+#endif
             var importItem = LovePlusOptionMenuItem.Create(layout, font, "Local Save Import Menu", "导入存档",
-                new Vector2(0f, 28f), () =>
+                new Vector2(0f, 28f + offset), () =>
                 {
                     if (localBusy) return;
                     PlaySoundEffect?.Invoke(0x0100031au);
@@ -221,7 +241,7 @@ namespace LovePlus.Demo
             importItem.interactable = !localBusy && importStore != null;
 
             var exportItem = LovePlusOptionMenuItem.Create(layout, font, "Local Save Export Menu", "导出存档",
-                new Vector2(0f, -28f), () =>
+                new Vector2(0f, -28f + offset), () =>
                 {
                     if (localBusy) return;
                     PlaySoundEffect?.Invoke(0x0100031au);
@@ -229,6 +249,45 @@ namespace LovePlus.Demo
                 }, alignment: TextAnchor.MiddleCenter);
             exportItem.interactable = !localBusy && importStore != null;
         }
+
+#if UNITY_ANDROID && !UNITY_EDITOR
+        internal const string BackupBridge = "dev.loveplus.content.StartupBackup";
+
+        private void RenderStartupBackup()
+        {
+            using var bridge = new AndroidJavaClass(BackupBridge);
+            var enabled = bridge.CallStatic<bool>("enabled");
+            var limit = bridge.CallStatic<int>("limit");
+            var folder = bridge.CallStatic<string>("folder");
+            var last = bridge.CallStatic<string>("lastBackup");
+            void Row(string name, string title, int y, string action)
+            {
+                LovePlusOptionMenuItem.Create(layout, font, name, title, new Vector2(0, y), () =>
+                {
+                    PlaySoundEffect?.Invoke(0x0100031au);
+                    using var picker = new AndroidJavaClass(BackupBridge);
+                    picker.CallStatic(action, gameObject.name);
+                }, alignment: TextAnchor.MiddleCenter);
+            }
+            Row("Toggle Backup", "启动时自动备份　" + (enabled ? "已开启" : "已关闭"), 116, "toggle");
+            Row("Backup Directory", folder.Length == 0 ? "选择文件夹并开启" : "更改备份文件夹", 62, "choose");
+            if (folder.Length > 34) folder = "…" + folder.Substring(folder.Length - 33);
+            Label(layout, "Backup Folder", folder.Length == 0 ? "尚未选择文件夹" : folder,
+                new Vector2(0, 19), new Vector2(216, 36), 11).supportRichText = false;
+            Row("Backup Limit", "最多保留　" + (limit == 0 ? "不限" : limit + " 份"), -26, "cycleLimit");
+            Label(layout, "Backup Time", "上次备份　" + last, new Vector2(0, -72), new Vector2(220, 24), 11);
+            Label(layout, "Backup Hint", "下次启动时备份全部存档，内容相同则跳过。\n可通过「导入存档」恢复。",
+                new Vector2(0, -116), new Vector2(220, 44), 10);
+        }
+
+        [UnityEngine.Scripting.Preserve]
+        public void OnBackupSettingsChanged(string error)
+        {
+            if (localMode != LocalTransferMode.Backup) return;
+            Render();
+            if (!string.IsNullOrEmpty(error)) ShowLocalAcknowledge("启动备份", error);
+        }
+#endif
 
         private void RenderLocalImport()
         {

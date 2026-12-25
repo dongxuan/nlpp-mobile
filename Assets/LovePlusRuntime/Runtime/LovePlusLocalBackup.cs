@@ -205,7 +205,10 @@ namespace LovePlus.Scenario
             return string.Join("、", slots);
         }
 
-        public static string Export(string root, string destination)
+        public static string Export(string root, string destination) => Export(root, destination, out _);
+
+        // Hash the canonical manifest, independent of ZIP timestamps and directory enumeration order.
+        public static string Export(string root, string destination, out string fingerprint)
         {
             if (!Directory.Exists(root)) throw new InvalidDataException("没有可用的游戏存档。");
             string slots = Validate(root);
@@ -215,7 +218,7 @@ namespace LovePlus.Scenario
             long remaining = MaxBytes;
             int count = 0;
             var destFull = Path.GetFullPath(destination);
-            foreach (string key in Files(root))
+            foreach (string key in Files(root).OrderBy(k => k, StringComparer.Ordinal))
             {
                 var fullPath = Path.GetFullPath(Path.Combine(root, key));
                 if (string.Equals(fullPath, destFull, StringComparison.Ordinal)) continue;
@@ -225,7 +228,10 @@ namespace LovePlus.Scenario
                 index.Append(Copy(input, output, input.Length)).Append(' ').Append(key).Append('\n');
             }
             using var writer = new StreamWriter(zip.CreateEntry(Index).Open(), new UTF8Encoding(false));
-            writer.Write(index.ToString());
+            var manifest = index.ToString();
+            writer.Write(manifest);
+            using var sha = SHA256.Create();
+            fingerprint = Convert.ToBase64String(sha.ComputeHash(Encoding.UTF8.GetBytes(manifest)));
             return slots;
         }
 

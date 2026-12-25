@@ -1738,6 +1738,9 @@ namespace LovePlus.Demo
                 if (syncCanLoad) FinishInitializePersistentSession(syncSaveRoot, persistentSession.TryLoad());
                 yield break;
             }
+#if UNITY_ANDROID && !UNITY_EDITOR
+            yield return BackupBeforeLoad();
+#endif
             PreparePersistentSessionStore(out var saveRoot, out var canResolve);
             if (!canResolve)
             {
