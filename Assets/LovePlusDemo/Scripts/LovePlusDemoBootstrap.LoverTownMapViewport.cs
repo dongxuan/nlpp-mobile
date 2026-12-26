@@ -214,7 +214,11 @@ namespace LovePlus.Demo
                 var surface = townMapView.Surface;
                 // Original Home4d8588→70d52c selects season, never hour-of-day.
                 var date = picker?.Time ?? persistentSession.StoryMode.LoverCurrentDay?.ObservedAt ?? LoverLocalNow;
-                townMapPresentation.Load(area + 1, LovePlusFriendModeHomeRoomResolver.SeasonIndexForMonth(date.Month));
+                var map = townMapLayout.maps.Single(value => value.number == area + 1);
+                var positions = map.groups.First(value => value.kind == 0).positions;
+                var anchors = area < 0 ? null : loverTownMap.OpenArea(area).Select(row => positions[row.NativeIndex])
+                    .Concat(LovePlusLoverTownMap.NeighbouringAreas(area).Select(n => new[] { n.X, n.Y, n.Z }));
+                townMapPresentation.Load(area + 1, LovePlusFriendModeHomeRoomResolver.SeasonIndexForMonth(date.Month), anchors);
                 var overviewOvercast = false;
                 if (area < 0)
                 {
@@ -232,8 +236,6 @@ namespace LovePlus.Demo
                     }
                 }
                 townMapPresentation.ApplyAtmosphere(date, overviewOvercast);
-                var map = townMapLayout.maps.Single(value => value.number == area + 1);
-                var positions = map.groups.First(value => value.kind == 0).positions;
                 if (area < 0)
                 {
                     var areas = picker == null ? TownMapBrowsableAreas :
@@ -259,6 +261,7 @@ namespace LovePlus.Demo
                 }
                 else
                 {
+                    townMapView.ShowAreaName(loverTownMapText.Resolve(0x300, area + 2));
                     foreach (var row in TownMapRows(area))
                     {
                         if (row.NativeIndex < 0 || row.NativeIndex >= positions.Length) throw new FormatException("地图地点坐标不完整。");

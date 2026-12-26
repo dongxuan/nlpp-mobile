@@ -69,11 +69,6 @@ namespace LovePlus.Demo
         private readonly Dictionary<int, Vector2> pointers = new Dictionary<int, Vector2>();
         private float overviewSize;
         private int loadedAreaIndex = -1;
-        private float overviewDistance;
-        private float currentDistance;
-        private Vector3 fittedTarget;
-        private Vector3 currentTarget;
-        private bool hasUserMovedCamera;
         private bool isOverview;
         private bool useHighDefinitionBackgrounds = true;
         private Color atmosphereTint = Color.white;
@@ -83,7 +78,6 @@ namespace LovePlus.Demo
         private bool gesture;
         private float suppressClickUntil;
         private Coroutine focusMotion;
-        private Vector3 fittedPosition;
         private float lastBlankTap = -10;
         public event Action ViewChanged;
         public event Action BlankClicked;
@@ -91,22 +85,6 @@ namespace LovePlus.Demo
         public bool IsReady => cameraOwner != null;
         public bool IsFocusing => focusMotion != null;
         public bool CanActivate => !gesture && pointers.Count < 2 && Time.unscaledTime >= suppressClickUntil;
-
-        public void ShowSkyBehindMap()
-        {
-            if (cameraOwner == null || isOverview) return;
-            cameraOwner.backgroundColor = Color.clear;
-        }
-
-        public void SetBackdropColor(Color color)
-        {
-            if (cameraOwner == null || isOverview) return;
-            color.a = 1f;
-            cameraOwner.backgroundColor = color;
-            ResizeTarget();
-            SetFitLimits(!hasUserMovedCamera);
-            ViewChanged?.Invoke();
-        }
 
         public void ApplyAtmosphere(DateTime clock, bool rainy = false)
         {
@@ -169,7 +147,7 @@ namespace LovePlus.Demo
             RefreshMaterials();
         }
 
-        public void Load(int map, int variant)
+        public void Load(int map, int variant, IEnumerable<float[]> anchors = null)
         {
             var path = "LovePlusDemo/TownMap/map_" + map.ToString("00") + "_" + variant.ToString("00") + "/";
             var source = LovePlusResources.Load<TextAsset>(path + "geometry");
@@ -177,7 +155,7 @@ namespace LovePlus.Demo
             var geometry = JsonConvert.DeserializeObject<Geometry>(source.text);
             isOverview = map == 0;
             loadedAreaIndex = isOverview ? -1 : Mathf.Clamp(map - 1, 0, NativeAreaCameras.Length - 1);
-            hasUserMovedCamera = false;
+            landmarks = anchors?.Select(Point).ToArray() ?? Array.Empty<Vector3>();
             overviewUvPlane = isOverview ? geometry.meshes.LastOrDefault(part => part.vertices.Length == 6 && part.uv.Length == 6) : null;
             scene = new GameObject("Original Town Map Scene"); scene.transform.position = new Vector3(20000, 0, 0);
             var hasBounds = false;
@@ -195,7 +173,6 @@ namespace LovePlus.Demo
                 cameraOwner.nearClipPlane = 1; cameraOwner.farClipPlane = 20000;
                 cameraOwner.transform.localRotation = Quaternion.Euler(58, 0, 0);
                 cameraOwner.transform.localPosition = mapBounds.center - cameraOwner.transform.forward * 6000;
-                fittedPosition = cameraOwner.transform.position;
             }
             else
             {
@@ -206,7 +183,7 @@ namespace LovePlus.Demo
                 cameraOwner.transform.localRotation = Quaternion.Euler(RegionalPitchDegrees, 0f, 0f);
             }
             ResizeTarget();
-            SetFitLimits(true);
+            SetFitLimits();
             RefreshMaterials();
         }
 
@@ -220,6 +197,7 @@ namespace LovePlus.Demo
                 uv[i] = new Vector2(part.uv[i][0], part.uv[i][1]);
                 indices[i] = i - i % 3 + (2 - i % 3);
             }
+            if (!moving && !isOverview) terrain.Add(vertices);
             mesh.vertices = vertices; mesh.uv = uv; mesh.triangles = indices; mesh.RecalculateNormals(); mesh.RecalculateBounds(); owned.Add(mesh);
             bounds = mesh.bounds;
             var child = new GameObject("Map Surface"); child.transform.SetParent(parent, false); child.layer = 31;
@@ -267,24 +245,26 @@ namespace LovePlus.Demo
             return child;
         }
 
-        private void ResizeTarget()
+        private bool ResizeTarget()
         {
-            if (cameraOwner == null) return;
+            if (cameraOwner == null) return false;
             var rect = ((RectTransform)transform).rect;
             var canvas = GetComponentInParent<Canvas>();
             var pixels = rect.size * (canvas == null ? 1 : canvas.scaleFactor);
-            var scale = Mathf.Min(1, 2560 / Mathf.Max(1, Mathf.Max(pixels.x, pixels.y)));
+            var scale = Mathf.Min(Mathf.Max(1, 256 / Mathf.Max(1, Mathf.Min(pixels.x, pixels.y))),
+                2560 / Mathf.Max(1, Mathf.Max(pixels.x, pixels.y)));
             var width = Mathf.Max(256, Mathf.RoundToInt(pixels.x * scale));
             var height = Mathf.Max(256, Mathf.RoundToInt(pixels.y * scale));
-            if (target != null && target.width == width && target.height == height) return;
+            if (target != null && target.width == width && target.height == height) return false;
             cameraOwner.targetTexture = null;
             if (target != null) { target.Release(); Destroy(target); }
             target = new RenderTexture(width, height, 24) { name = "Full Screen Town Map", filterMode = FilterMode.Bilinear };
             target.Create(); cameraOwner.targetTexture = target; cameraOwner.aspect = (float)width / height;
             GetComponent<RawImage>().texture = target;
+            return true;
         }
 
-        private void SetFitLimits(bool reset)
+        private void SetFitLimits()
         {
             if (cameraOwner == null) return;
             if (isOverview)
@@ -292,28 +272,20 @@ namespace LovePlus.Demo
                 var up = cameraOwner.transform.up;
                 var extents = mapBounds.extents;
                 overviewSize = Mathf.Abs(up.x) * extents.x + Mathf.Abs(up.y) * extents.y + Mathf.Abs(up.z) * extents.z;
+                // Frame the flat base plate rather than empty space above its tallest roof.
+                if (overviewUvPlane != null)
+                {
+                    var plate = overviewUvPlane.vertices.Select(Point).ToArray();
+                    var z = (plate.Max(v => v.z) - plate.Min(v => v.z)) * .5f;
+                    var x = (plate.Max(v => v.x) - plate.Min(v => v.x)) * .5f;
+                    var centre = (plate.Aggregate(Vector3.Min) + plate.Aggregate(Vector3.Max)) * .5f;
+                    cameraOwner.transform.localPosition = centre - cameraOwner.transform.forward * 6000;
+                    overviewSize = Mathf.Min(Mathf.Abs(up.z) * z, x / cameraOwner.aspect);
+                }
                 cameraOwner.orthographicSize = overviewSize;
                 return;
             }
-            var spec = NativeAreaCameras[loadedAreaIndex];
-            var zoomRatio = !reset && overviewDistance > 0f ? Mathf.Clamp(currentDistance / overviewDistance, 0.35f, 1f) : 1f;
-            ComputeRegionalDistanceLimits(spec, out var maxSafeR);
-            overviewDistance = Mathf.Max(800f, maxSafeR);
-            var initOriginalZ = 0.5f * (spec.ZOutMin + spec.ZOutMax);
-            var initX = (spec.PanMinX + spec.PanMaxX) * 0.25f;
-            fittedTarget = ClampRegionalTarget(new Vector3(initX, 0f, -initOriginalZ), overviewDistance, spec);
-            if (reset)
-            {
-                currentDistance = overviewDistance;
-                currentTarget = fittedTarget;
-            }
-            else
-            {
-                currentDistance = Mathf.Clamp(overviewDistance * zoomRatio, overviewDistance * 0.35f, overviewDistance);
-                currentTarget = ClampRegionalTarget(currentTarget, currentDistance, spec);
-            }
-            ApplyRegionalCameraTransform();
-            fittedPosition = scene.transform.position + fittedTarget - cameraOwner.transform.forward * overviewDistance;
+            FitRegion(NativeAreaCameras[loadedAreaIndex]);
         }
 
         private void ComputeRegionalDistanceLimits(NativeAreaCameraSpec spec, out float maxSafeR)
@@ -371,11 +343,6 @@ namespace LovePlus.Demo
                 Mathf.Clamp(localTarget.z, minZ, maxZ));
         }
 
-        private void ApplyRegionalCameraTransform()
-        {
-            cameraOwner.transform.localPosition = currentTarget - cameraOwner.transform.localRotation * Vector3.forward * currentDistance;
-        }
-
         private void RefreshMaterials()
         {
             Texture2D portrait = null;
@@ -422,8 +389,8 @@ namespace LovePlus.Demo
             }
             portraitImage.gameObject.SetActive(true); portraitImage.texture = portraitTexture; portraitImage.color = atmosphereTint;
             var size = ((RectTransform)transform).rect.size;
-            var width = size.y * portraitTexture.width / portraitTexture.height;
-            portraitImage.rectTransform.sizeDelta = new Vector2(width, size.y);
+            var scale = Mathf.Max(size.x / portraitTexture.width, size.y / portraitTexture.height);
+            portraitImage.rectTransform.sizeDelta = new Vector2(portraitTexture.width, portraitTexture.height) * scale;
             portraitImage.rectTransform.anchoredPosition = Vector2.zero;
         }
 
@@ -456,74 +423,48 @@ namespace LovePlus.Demo
             return new Vector2((viewport.x - .5f) * size.x, (viewport.y - .5f) * size.y);
         }
 
-        private Vector3 GroundPoint(Vector2 local)
-        {
-            var rect = ((RectTransform)transform).rect;
-            var ray = cameraOwner.ViewportPointToRay(new Vector3((local.x - rect.xMin) / rect.width, (local.y - rect.yMin) / rect.height));
-            var plane = new Plane(Vector3.up, scene.transform.position);
-            return plane.Raycast(ray, out var distance) ? ray.GetPoint(distance) : scene.transform.position + currentTarget;
-        }
-
         private void ChangeView(float factor, Vector2 before, Vector2 after)
         {
             if (cameraOwner == null || isOverview) return;
-            hasUserMovedCamera = true;
-            var spec = NativeAreaCameras[loadedAreaIndex];
-            var anchor = GroundPoint(before);
-            currentDistance = Mathf.Clamp(currentDistance * factor, overviewDistance * 0.38f, overviewDistance);
-            ApplyRegionalCameraTransform();
-            var delta = anchor - GroundPoint(after);
-            currentTarget = ClampRegionalTarget(currentTarget + new Vector3(delta.x, 0f, delta.z), currentDistance, spec);
-            ApplyRegionalCameraTransform();
+            StopFocus();
+            var size = ((RectTransform)transform).rect.size;
+            var scale = new Vector2(2 * cameraOwner.aspect / size.x, 2 / size.y);
+            var height = Mathf.Clamp(halfHeight * factor, homeHeight / MaxZoom, homeHeight);
+            SetCrop(centre + Vector2.Scale(before * halfHeight - after * height, scale), height);
             ViewChanged?.Invoke();
         }
 
-        public void Zoom(float factor)
-        {
-            if (isOverview) return;
-            StopFocus(); ChangeView(factor, Vector2.zero, Vector2.zero);
-        }
+        public void Zoom(float factor) => ChangeView(factor, Vector2.zero, Vector2.zero);
 
         public void Focus(float[] original)
         {
             if (isOverview || cameraOwner == null) return;
-            hasUserMovedCamera = true;
             lastBlankTap = -10;
             StopFocus();
-            var spec = NativeAreaCameras[loadedAreaIndex];
-            var focusDist = Mathf.Clamp(overviewDistance * 0.52f, overviewDistance * 0.38f, overviewDistance);
-            var targetLocal = ClampRegionalTarget(new Vector3(original[0], 0f, -original[2]), focusDist, spec);
-            focusMotion = StartCoroutine(MoveTo(targetLocal, focusDist));
+            var local = cameraOwner.transform.InverseTransformPoint(scene.transform.position + Point(original));
+            focusMotion = StartCoroutine(MoveTo(ProjectSlope(local), homeHeight * .52f));
         }
 
         public void ResetFocus()
         {
             if (isOverview || cameraOwner == null) return;
-            hasUserMovedCamera = false;
             StopFocus();
-            focusMotion = StartCoroutine(MoveTo(fittedTarget, overviewDistance));
+            focusMotion = StartCoroutine(MoveTo(home, homeHeight));
         }
 
-        private IEnumerator MoveTo(Vector3 destinationTarget, float targetDistance)
+        private IEnumerator MoveTo(Vector2 destination, float height)
         {
-            var spec = NativeAreaCameras[loadedAreaIndex];
-            var startTarget = currentTarget;
-            var startDistance = currentDistance;
+            var start = centre;
+            var startHeight = halfHeight;
             var elapsed = 0f;
             while (elapsed < .25f)
             {
                 elapsed += Time.unscaledDeltaTime;
                 var t = Mathf.SmoothStep(0, 1, elapsed / .25f);
-                currentDistance = Mathf.Lerp(startDistance, targetDistance, t);
-                currentTarget = ClampRegionalTarget(Vector3.Lerp(startTarget, destinationTarget, t), currentDistance, spec);
-                ApplyRegionalCameraTransform();
+                SetCrop(Vector2.Lerp(start, destination, t), Mathf.Lerp(startHeight, height, t));
                 ViewChanged?.Invoke();
                 yield return null;
             }
-            currentDistance = targetDistance;
-            currentTarget = ClampRegionalTarget(destinationTarget, currentDistance, spec);
-            ApplyRegionalCameraTransform();
-            ViewChanged?.Invoke();
             focusMotion = null;
         }
 
@@ -534,7 +475,9 @@ namespace LovePlus.Demo
         }
         public void OnScroll(PointerEventData data)
         {
-            // Wheel and pinch zoom remain disabled; focused maps allow single-pointer panning.
+            if (RectTransformUtility.ScreenPointToLocalPointInRectangle((RectTransform)transform,
+                data.position, data.enterEventCamera, out var cursor))
+                ChangeView(Mathf.Pow(.88f, data.scrollDelta.y), cursor, cursor);
         }
         public void OnPointerDown(PointerEventData data)
         {
@@ -552,7 +495,7 @@ namespace LovePlus.Demo
         }
         private void StartGesture()
         {
-            if (!gesture) GestureStarted?.Invoke();
+            if (!gesture) { lastBlankTap = -10; GestureStarted?.Invoke(); }
             gesture = true;
         }
         public void OnBeginDrag(PointerEventData data)
@@ -570,18 +513,33 @@ namespace LovePlus.Demo
         }
         public void OnDrag(PointerEventData data)
         {
-            pointers[data.pointerId] = data.position;
-            // PointerInputModule may release the label's original press after
-            // transferring its drag owner to the viewport.
             StartGesture();
-            if (isOverview || cameraOwner == null || pointers.Count != 1 || Input.touchCount > 1) return;
+            var previous = pointers.TryGetValue(data.pointerId, out var value) ? value : data.position - data.delta;
+            pointers[data.pointerId] = data.position;
+            if (isOverview || cameraOwner == null || pointers.Count > 2) return;
+            var current = data.position;
+            var factor = 1f;
+            if (pointers.Count == 2)
+            {
+                foreach (var other in pointers)
+                {
+                    if (other.Key == data.pointerId) continue;
+                    var oldSpan = Vector2.Distance(other.Value, previous);
+                    var newSpan = Vector2.Distance(other.Value, current);
+                    if (oldSpan < 2 || newSpan < 2) return;
+                    factor = oldSpan / newSpan;
+                    previous = (previous + other.Value) * .5f;
+                    current = (current + other.Value) * .5f;
+                }
+            }
+            else if (Input.touchCount > 1) return;
+            else if (Mathf.Approximately(halfHeight, homeHeight)) factor = .87f;
             var rect = (RectTransform)transform;
-            if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(rect, data.position - data.delta,
+            if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(rect, previous,
                     data.pressEventCamera, out var before) ||
-                !RectTransformUtility.ScreenPointToLocalPointInRectangle(rect, data.position,
+                !RectTransformUtility.ScreenPointToLocalPointInRectangle(rect, current,
                     data.pressEventCamera, out var after)) return;
-            StopFocus();
-            ChangeView(1, before, after);
+            ChangeView(factor, before, after);
         }
         public void OnPointerClick(PointerEventData data)
         {
@@ -605,8 +563,13 @@ namespace LovePlus.Demo
         private void OnRectTransformDimensionsChange()
         {
             if (cameraOwner == null) return;
-            StopFocus();
-            ResizeTarget(); SetFitLimits(!hasUserMovedCamera); UpdatePortraitSurface(); ViewChanged?.Invoke();
+            if (ResizeTarget())
+            {
+                StopFocus();
+                SetFitLimits();
+            }
+            UpdatePortraitSurface();
+            ViewChanged?.Invoke();
         }
         private void OnDestroy()
         {

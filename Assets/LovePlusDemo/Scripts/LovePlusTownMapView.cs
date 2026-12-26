@@ -28,17 +28,8 @@ namespace LovePlus.Demo
         private static readonly Color InformationInk = Color.black;
         private static readonly Color InformationTitleBorder = new Color32(147, 147, 147, 255);
         private const float InformationHeaderHeight = 42f;
-        // Top 10% compact weather title banner; middle 80% 3D district map with soft horizon transition; bottom 10% black footer.
-        public const float RegionalMapBottomAnchor = 0.10f;
-        public const float RegionalMapTopAnchor = 0.90f;
-        private const float HeaderSeamUnderlapUnits = 2.5f;
-        private const float HeaderSeamFeatherUnits = 13.5f;
-        private const float MapSeamFeatherUnits = 26f;
         private RectTransform weatherBackground;
         private RectTransform weatherForeground;
-        private RectTransform weatherSeamTransition;
-        private Texture2D headerSeamTexture;
-        private Texture2D mapSeamTexture;
         private Button selected;
         private Rect firstTapScreenRect;
         private float lastLabelTap;
@@ -53,21 +44,15 @@ namespace LovePlus.Demo
         {
             if (weatherBackground != null) Destroy(weatherBackground.gameObject);
             if (weatherForeground != null) Destroy(weatherForeground.gameObject);
-            if (weatherSeamTransition != null) Destroy(weatherSeamTransition.gameObject);
-            DestroySeamTextures();
-            Surface.anchorMin = new Vector2(0f, RegionalMapBottomAnchor);
-            Surface.anchorMax = new Vector2(1f, RegionalMapTopAnchor);
-            Surface.offsetMin = Surface.offsetMax = Vector2.zero;
-            var background = weatherBackground = Rect("Regional Weather Background", transform, Vector2.zero, Vector2.zero);
-            background.anchorMin = new Vector2(0f, RegionalMapTopAnchor);
+            var background = weatherBackground = Rect("Regional Weather Background", transform, Vector2.zero,
+                new Vector2(0, LovePlusTownMapSurface.SkyHeight + 1));
+            background.anchorMin = new Vector2(0, 1);
             background.anchorMax = Vector2.one;
-            // Extend 2.5 units behind Surface's top edge so RectMask2D subpixel anti-aliasing blends against SeamColor instead of black.
-            background.offsetMin = new Vector2(0f, -HeaderSeamUnderlapUnits);
-            background.offsetMax = Vector2.zero;
+            background.pivot = new Vector2(.5f, 1);
             background.SetAsFirstSibling();
             background.gameObject.AddComponent<RectMask2D>();
-            // Parent weather foreground as child 0 of Surface so Surface's RectMask2D clips rain/snow strictly
-            // to the 3D map bounds [0.10, 0.90] and keeps place pills/NPC bubbles crisp above precipitation.
+            Surface.GetComponent<LovePlusTownMapSurface>().ShowSky();
+            // Wind and precipitation cover the viewport below labels and NPCs.
             var effects = weatherForeground = Rect("Regional Weather Foreground", Surface, Vector2.zero, Vector2.zero);
             Stretch(effects);
             effects.SetAsFirstSibling();
@@ -77,11 +62,9 @@ namespace LovePlus.Demo
             Canvas.ForceUpdateCanvases();
             var animation = background.gameObject.AddComponent<LovePlusTownMapWeatherUi>();
             animation.Build(date, weather, wind, effects);
-            CreateWeatherSeamTransitions(background, animation.SeamColor);
             EnsureWeatherForegroundOrder();
             Canvas.ForceUpdateCanvases();
             animation.Resize();
-            Presentation.SetBackdropColor(Color.black);
             Presentation.ApplyAtmosphere(date, weather != 0);
         }
 
@@ -89,72 +72,21 @@ namespace LovePlus.Demo
         {
             if (weatherForeground != null && weatherForeground.parent == Surface)
                 weatherForeground.SetSiblingIndex(0);
-            if (weatherSeamTransition != null && weatherSeamTransition.parent == Surface)
-                weatherSeamTransition.SetSiblingIndex(weatherForeground != null && weatherForeground.parent == Surface ? 1 : 0);
         }
 
-        private void CreateWeatherSeamTransitions(RectTransform headerRoot, Color seamColor)
+        public void ShowAreaName(string title)
         {
-            // Upper feather at bottom of weather banner dissolves header clouds/rain smoothly into SeamColor,
-            // holding solid SeamColor across the 2.5-unit underlap behind Surface's top subpixel edge.
-            headerSeamTexture = CreateVerticalSeamTexture(seamColor, opaqueAtTop: false,
-                solidSeamFraction: (HeaderSeamUnderlapUnits + 0.5f) / HeaderSeamFeatherUnits);
-            var upper = Rect("Regional Weather Header Seam", headerRoot, Vector2.zero, new Vector2(0f, HeaderSeamFeatherUnits));
-            upper.anchorMin = Vector2.zero;
-            upper.anchorMax = new Vector2(1f, 0f);
-            upper.pivot = new Vector2(0.5f, 0f);
-            upper.SetAsLastSibling();
-            var upperImg = upper.gameObject.AddComponent<RawImage>();
-            upperImg.texture = headerSeamTexture;
-            upperImg.raycastTarget = false;
-
-            // Lower feather at top of 3D map viewport blends SeamColor softly into distant 3D rooftops
-            // while remaining underneath place pills, neighbour arrows, and NPC speech bubbles.
-            // Disable RectMask2D clipping on this internal top gradient so Surface's subpixel top edge never dims SeamColor.
-            mapSeamTexture = CreateVerticalSeamTexture(seamColor, opaqueAtTop: true, solidSeamFraction: 0.08f);
-            var lower = weatherSeamTransition = Rect("Regional Weather Map Seam", Surface, Vector2.zero, new Vector2(0f, MapSeamFeatherUnits));
-            lower.anchorMin = new Vector2(0f, 1f);
-            lower.anchorMax = Vector2.one;
-            lower.pivot = new Vector2(0.5f, 1f);
-            lower.anchoredPosition = new Vector2(0f, 1.5f);
-            lower.gameObject.SetActive(false);
-            var lowerImg = lower.gameObject.AddComponent<RawImage>();
-            lowerImg.texture = mapSeamTexture;
-            lowerImg.raycastTarget = false;
-            lowerImg.maskable = false;
-            lower.gameObject.SetActive(true);
-            lowerImg.RecalculateClipping();
-        }
-
-        private static Texture2D CreateVerticalSeamTexture(Color seamColor, bool opaqueAtTop, float solidSeamFraction)
-        {
-            const int steps = 64;
-            var tex = new Texture2D(1, steps, TextureFormat.RGBA32, false)
-            {
-                name = opaqueAtTop ? "TownMapSeamLower" : "TownMapSeamUpper",
-                wrapMode = TextureWrapMode.Clamp,
-                filterMode = FilterMode.Bilinear
-            };
-            var rampSpan = Mathf.Max(0.01f, 1f - solidSeamFraction);
-            var pixels = new Color[steps];
-            for (var y = 0; y < steps; y++)
-            {
-                var v = y / (float)(steps - 1);
-                var distFromOuter = opaqueAtTop ? v : 1f - v;
-                var towardSeam = Mathf.Clamp01(distFromOuter / rampSpan);
-                var c = seamColor;
-                c.a = Mathf.Pow(towardSeam, 1.85f);
-                pixels[y] = c;
-            }
-            tex.SetPixels(pixels);
-            tex.Apply(false, true);
-            return tex;
-        }
-
-        private void DestroySeamTextures()
-        {
-            if (headerSeamTexture != null) { Destroy(headerSeamTexture); headerSeamTexture = null; }
-            if (mapSeamTexture != null) { Destroy(mapSeamTexture); mapSeamTexture = null; }
+            var panel = Rect("Town Map District", chrome, new Vector2(-6, -16), new Vector2(82, 19));
+            panel.anchorMin = panel.anchorMax = new Vector2(.5f, 1);
+            var plate = panel.gameObject.AddComponent<LovePlusRoundedRectGraphic>();
+            plate.ConfigureBorder(9, 1, Border);
+            plate.color = new Color(1, 1, 1, .89f);
+            plate.raycastTarget = false;
+            var text = Label(panel, "District Name", title, Vector2.zero, new Vector2(74, 16), 10);
+            text.resizeTextForBestFit = true;
+            text.resizeTextMinSize = 7;
+            text.resizeTextMaxSize = 10;
+            controls.Add(panel);
         }
 
         public void Build(Font fallbackFont, Action back, Action continueReview = null)
@@ -164,7 +96,7 @@ namespace LovePlus.Demo
             font = LovePlusResources.Load<Font>("LovePlusDemo/Fonts/LovePlusMailSC-Regular") ?? fallbackFont;
             Surface = Rect("Town Map Viewport", transform, Vector2.zero, Vector2.zero);
             Stretch(Surface); Surface.gameObject.AddComponent<RectMask2D>();
-            Surface.gameObject.AddComponent<RawImage>().color = Color.black;
+            Surface.gameObject.AddComponent<LovePlusTownMapSurface>().color = Color.black;
             Presentation = Surface.gameObject.AddComponent<LovePlusTownMapPresentation>();
             Presentation.BlankClicked += ClearSelection;
             chrome = Rect("Map Safe Controls", transform, Vector2.zero, Vector2.zero);
@@ -188,7 +120,9 @@ namespace LovePlus.Demo
         public Button CreateLabel(Transform parent, string title, bool isNew, bool area, Action action,
             int placeKind = 0, int? activeCost = null)
         {
-            var size = new Vector2(94, 18);
+            // Leave room for the NEW badge and optional price on compact street labels.
+            var width = area ? 94 : Mathf.Clamp(20 + title.Length * 9 + (isNew ? 18 : 0), 56, 94);
+            var size = new Vector2(width, 18);
             var border = area ? Border : (Color)NativePlaceBorders[placeKind];
             var root = Rect("Town Map Label", parent, Vector2.zero, size + new Vector2(4, 10));
             var hit = root.gameObject.AddComponent<Image>(); hit.color = Color.clear;
@@ -465,9 +399,5 @@ namespace LovePlus.Demo
             if (Presentation != null) Presentation.BlankClicked -= ClearSelection;
         }
 
-        private void OnDestroy()
-        {
-            DestroySeamTextures();
-        }
     }
 }

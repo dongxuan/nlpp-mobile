@@ -1,11 +1,13 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Reflection;
 using LovePlus.Scenario;
 using Newtonsoft.Json;
 using UnityEngine;
 using UnityEngine.UI;
+using UnityEngine.EventSystems;
 
 namespace LovePlus.Demo.Editor
 {
@@ -18,6 +20,7 @@ namespace LovePlus.Demo.Editor
         private static double townMapReadyAt;
         private static ScenarioGameState townMapExpected;
         private static string townMapProgression;
+        private static byte[] townMapSavedBytes;
         private static readonly HashSet<int> townMapDisplayed = new HashSet<int>();
 
         public static void RunMapV12FromCommandLine() => RunTownMapFromCommandLine();
@@ -47,6 +50,8 @@ namespace LovePlus.Demo.Editor
                 return;
             }
             var control = home.GetComponentsInChildren<LovePlusMyroomButtonAnimator>().Single(value => value.name == "Room Icon btn06");
+            // The room entrance can span many Editor updates before input is enabled.
+            townMapReadyAt = UnityEditor.EditorApplication.timeSinceStartup + .12;
             if (!ClickVersion12Native(control)) return;
             stage = 130;
             townMapReadyAt = UnityEditor.EditorApplication.timeSinceStartup + 1.2;
@@ -82,6 +87,24 @@ namespace LovePlus.Demo.Editor
                 persistent.ScenarioState.RestoreSnapshot(snapshot);
             }
         }
+        private static void VerifyTownMapCarHeadings(LovePlusTownMapPresentation map, Transform scene)
+        {
+            var actors = (System.Collections.IEnumerable)typeof(LovePlusTownMapPresentation)
+                .GetField("movingObjects", Private).GetValue(map);
+            foreach (var actor in actors)
+            {
+                var car = (LovePlusTownMapCarMotion)actor.GetType().GetField("Car").GetValue(actor);
+                if (car == null) continue;
+                var v = car.Velocity;
+                var travel = new Vector3(v[0], v[1], -v[2]);
+                if (travel.sqrMagnitude <= .001f) continue;
+                var instance = (GameObject)actor.GetType().GetField("Object").GetValue(actor);
+                // Test the model's nose (+X), including any child transform, against the route.
+                var nose = instance.GetComponentInChildren<MeshFilter>().transform.right;
+                Require(Vector3.Dot(nose, scene.TransformDirection(travel.normalized)) > .9999f,
+                    "Town map car is moving sideways or backwards on segment " + car.Segment);
+            }
+        }
         internal static void VerifyTownMapRender(GameObject panel)
         {
             var map = panel.GetComponentInChildren<LovePlusTownMapPresentation>();
@@ -90,6 +113,7 @@ namespace LovePlus.Demo.Editor
             var scene = (GameObject)typeof(LovePlusTownMapPresentation).GetField("scene", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(map);
             Require(scene.GetComponentsInChildren<MeshFilter>().Sum(value => value.sharedMesh.vertexCount) > 100,
                 "Map is not displaying original geometry.");
+            VerifyTownMapCarHeadings(map, scene.transform);
             camera.Render();
             var target = camera.targetTexture; var old = RenderTexture.active;
             var image = new Texture2D(target.width, target.height, TextureFormat.RGB24, false);
@@ -100,10 +124,66 @@ namespace LovePlus.Demo.Editor
             }
             finally { RenderTexture.active = old; UnityEngine.Object.DestroyImmediate(image); }
         }
+        private static void VerifyPortraitMap(LovePlusTownMapView view)
+        {
+            var surface = view.Surface;
+            Require(surface.rect.size == ((RectTransform)view.transform).rect.size &&
+                surface.Find("Regional Weather Foreground") is RectTransform weather && weather.rect.size == surface.rect.size,
+                "Regional map and weather must fill the entire page.");
+            var map = view.Presentation;
+            var camera = (Camera)typeof(LovePlusTownMapPresentation).GetField("cameraOwner", Private).GetValue(map);
+            var original = camera.projectionMatrix;
+            var canvas = surface.GetComponentInParent<Canvas>().rootCanvas;
+            var ray = new RaycastResult { module = canvas.GetComponent<GraphicRaycaster>() };
+            var middle = RectTransformUtility.WorldToScreenPoint(canvas.worldCamera, surface.position);
+            var left = new PointerEventData(EventSystem.current) { pointerId = 0, position = middle - Vector2.right * 32 };
+            var right = new PointerEventData(EventSystem.current) { pointerId = 1, position = middle + Vector2.right * 32 };
+            left.pointerPressRaycast = right.pointerPressRaycast = ray;
+            map.OnPointerDown(left);
+            map.OnPointerDown(right);
+            right.position += Vector2.right * 32;
+            map.OnBeginDrag(right);
+            map.OnDrag(right);
+            var zoomed = camera.projectionMatrix;
+            Require(Mathf.Abs(zoomed.m00 / original.m00 - 1.5f) < .001f && !map.CanActivate,
+                "A pinch must change magnification without selecting a place.");
+            map.OnPointerUp(right);
+            map.OnEndDrag(right);
+            left.position += new Vector2(25, 30);
+            map.OnBeginDrag(left);
+            map.OnDrag(left);
+            map.OnPointerUp(left);
+            map.OnEndDrag(left);
+            Require(camera.projectionMatrix != zoomed && !map.CanActivate, "Drag after pinch lost its remaining pointer.");
+            VerifyTownMapRender(view.gameObject);
+            map.ResetFocus();
+        }
+
         private static void TickTownMap(LovePlusPersistentSession persistent)
         {
             if (Get<LovePlusScreenTransition>("townMapTransition")?.IsRunning == true) return;
+            if (townMapStage == 15)
+            {
+                if (Get<GameObject>("loverHomeRoot")?.activeInHierarchy != true) return;
+                var folder = Path.Combine(output, "saves");
+                Require(File.ReadAllBytes(Path.Combine(folder, persistent.SlotName + ".json")).SequenceEqual(townMapSavedBytes),
+                    "Town map browsing wrote the slot before manual save.");
+                Call("SaveFromUi");
+                var saved = new LovePlusJsonSaveStore(folder).Load(persistent.SlotName);
+                var reloaded = LovePlusSaveCodec.Restore(saved).ScenarioState;
+                foreach (var index in LovePlusFriendSpotHistoryTable.SpotIndices.Where(index => index >= 0).Distinct())
+                {
+                    var expected = LovePlusFriendSpotHistory.TryReadRecord(townMapExpected, index, out var before);
+                    var actual = LovePlusFriendSpotHistory.TryReadRecord(reloaded, index, out var after);
+                    Require(expected == actual && (!expected || before == after), "Map history changed on save/reload at " + index);
+                }
+                Capture("town-map-home-return");
+                Debug.Log("LOVEPLUS_TOWN_MAP_GRAPHICS_OK: full viewport, drag and pinch, actual double-click, 4 filters, place list and anchored information, voice UI; only visible NEW flags persisted.");
+                if (testTownMapPartialHistory) Debug.Log("LOVEPLUS_TOWN_MAP_PARTIAL_GRAPHICS_OK: missing spot7 remains absent across browsing, save/reload and Home return.");
+                Finish(); return;
+            }
             var panel = Get<GameObject>("loverTownMapRoot");
+            if (panel != null && LovePlusMenuSlide.IsPlaying(panel.transform)) return;
             var map = panel?.GetComponent<LovePlusTownMapView>();
             if (map != null && typeof(LovePlusTownMapView).GetField("filterChange", Private).GetValue(map) != null) return;
             Require(panel != null && panel.activeInHierarchy, "Town map is not visible.");
@@ -119,6 +199,7 @@ namespace LovePlus.Demo.Editor
             switch (townMapStage)
             {
                 case 0:
+                    townMapSavedBytes = File.ReadAllBytes(Path.Combine(output, "saves", persistent.SlotName + ".json"));
                     townMapExpected = ScenarioGameState.FromSnapshot(persistent.ScenarioState.CaptureSnapshot());
                     townMapProgression = JsonConvert.SerializeObject(LovePlusSaveCodec.Capture(persistent.Progression,
                         persistent.ScenarioState, 1, DateTimeOffset.UtcNow, persistent.StoryMode).progression);
@@ -132,6 +213,7 @@ namespace LovePlus.Demo.Editor
                 case 2:
                     Require(panel.name == "Town Map Region", "Double-click did not enter region.");
                     VerifyTownMapRender(panel); VerifyTownMapLabels(panel); Capture("town-map-original-region");
+                    VerifyPortraitMap(map);
                     if (!ClickNamed("Town Map Filter")) return; //ALL=>NPC
                     break;
                 case 3:
@@ -192,16 +274,11 @@ namespace LovePlus.Demo.Editor
                         "Map browsing changed state beyond displayed NEW flags.");
                     Require(townMapProgression == JsonConvert.SerializeObject(LovePlusSaveCodec.Capture(persistent.Progression,
                         persistent.ScenarioState, 1, DateTimeOffset.UtcNow, persistent.StoryMode).progression), "Map changed progression or appointments.");
-                    Require(persistent.TryLoad(), "Map save did not reload.");
-                    Require(JsonConvert.SerializeObject(townMapExpected.CaptureSnapshot()) == JsonConvert.SerializeObject(persistent.ScenarioState.CaptureSnapshot()), "Map flags lost on reload.");
                     if (!ClickNamed("Town Map Back")) return;
-                    Require(Get<GameObject>("loverHomeRoot").activeInHierarchy, "Map did not return Home.");
-                    Capture("town-map-home-return");
-                    Debug.Log("LOVEPLUS_TOWN_MAP_GRAPHICS_OK: original mesh render, actual double-click, 4 filters, place list and anchored information, voice UI; only visible NEW flags persisted.");
-                    if (testTownMapPartialHistory) Debug.Log("LOVEPLUS_TOWN_MAP_PARTIAL_GRAPHICS_OK: missing spot7 remains absent across browsing, save/reload and Home return.");
-                    Finish(); return;
+                    break;
             }
             townMapStage++;
+            townMapReadyAt = UnityEditor.EditorApplication.timeSinceStartup + .35;
         }
     }
 }

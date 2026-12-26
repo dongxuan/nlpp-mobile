@@ -27,6 +27,8 @@ namespace LovePlus.Demo
             public LovePlusTownMapCarMotion Car;
         }
         private readonly List<MovingObject> movingObjects = new List<MovingObject>();
+        // marker_car's windshield and front bumper face local +X. LookRotation aims +Z.
+        private static readonly Quaternion CarMeshToForward = Quaternion.FromToRotation(Vector3.right, Vector3.forward);
         private ScenarioGameState presentationRandom;
         private float motionTime;
         private MaterialPropertyBlock objectProperties;
@@ -62,6 +64,8 @@ namespace LovePlus.Demo
             MovingObject Add(GameObject template, Route route)
             {
                 var instance = Instantiate(template, scene.transform); instance.SetActive(true);
+                // Keep small moving markers legible at the full-district scale.
+                instance.transform.localScale = Vector3.one * (template == car ? 1.62f : 1.86f);
                 var value = new MovingObject { Object = instance, Route = route, Renderers = instance.GetComponentsInChildren<Renderer>() };
                 movingObjects.Add(value); return value;
             }
@@ -69,7 +73,7 @@ namespace LovePlus.Demo
             {
                 var start = map.starts[index]; var route = cars[start.route]; var value = Add(car, route);
                 value.Car = new LovePlusTownMapCarMotion(route.positions, route.metadata, start.segment, start.position, start.velocity, start.acceleration);
-                value.Object.transform.localPosition = Point(start.position);
+                ApplyCarPose(value);
                 var texturePath = "LovePlusDemo/TownMap/Objects/marker_car/Textures__marker_car_t0" + (index % 5 + 1);
                 var texture = LovePlusResources.Load<Texture2D>(texturePath);
                 if (texture == null) throw new InvalidOperationException("地图贴图未以二维纹理导入：" + texturePath);
@@ -92,6 +96,15 @@ namespace LovePlus.Demo
         }
 
         private static Vector3 Point(float[] value) => new Vector3(value[0], value[1], -value[2]);
+        private static void ApplyCarPose(MovingObject value)
+        {
+            var root = value.Object.transform;
+            root.localPosition = Point(value.Car.Position);
+            var travel = Point(value.Car.Velocity);
+            if (travel.sqrMagnitude > .001f)
+                root.localRotation = Quaternion.LookRotation(travel) * CarMeshToForward;
+        }
+
         private void TurnPerson(MovingObject value)
         {
             var next = value.Segment + value.Direction;
@@ -132,9 +145,7 @@ namespace LovePlus.Demo
             if (value.Car != null)
             {
                 if (value.Car.Tick()) value.Car.Restart();
-                value.Object.transform.localPosition = Point(value.Car.Position);
-                var forward = Point(value.Car.Velocity);
-                if (forward.sqrMagnitude > .001f) value.Object.transform.localRotation = Quaternion.LookRotation(forward);
+                ApplyCarPose(value);
                 SetObjectAlpha(value, value.Car.Alpha); return;
             }
             var route = value.Route;

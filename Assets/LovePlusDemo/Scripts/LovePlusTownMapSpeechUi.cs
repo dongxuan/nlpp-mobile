@@ -18,6 +18,7 @@ namespace LovePlus.Demo
         public sealed class Balloon
         {
             internal RectTransform Part;
+            internal Rect Body;
             internal Func<Content> Next;
             internal Action<bool> Visible;
             internal Text Text;
@@ -33,6 +34,14 @@ namespace LovePlus.Demo
         private Balloon expanded;
         private bool automatic;
 
+        internal bool TryExpandedBounds(RectTransform button, out Rect bounds)
+        {
+            bounds = default;
+            if (expanded?.Part == null || expanded.Part.parent != button) return false;
+            bounds = expanded.Body;
+            return true;
+        }
+
         public void Configure(bool auto)
         {
             automatic = auto;
@@ -45,6 +54,12 @@ namespace LovePlus.Demo
             var value = new Balloon { Next = next, Visible = visible };
             value.Part = original.Part("Pts_B_M_Textbox", parent, Vector2.zero);
             value.Part.anchoredPosition = new Vector2(0, -14);
+            // Reserve the authored speech panel and tail, not the entire animation canvas.
+            var panel = original.Pane(value.Part, "Pic_Textbox01");
+            var size = panel.rect.size;
+            var height = panel.anchoredPosition.y + size.y * .5f;
+            value.Body = new Rect(value.Part.anchoredPosition + new Vector2(-size.x * .5f, 0),
+                new Vector2(size.x, height));
             value.Text = original.TextInPane(value.Part, "Tex_Font", "", font, 10, Color.black, TextAnchor.UpperLeft);
             original.SetTexture(value.Part, "Pic_Balloon", "B_M_Textbox_S03");
             original.SetTexture(value.Part, "Pic_Textbox01", "B_M_Textbox03_01");
