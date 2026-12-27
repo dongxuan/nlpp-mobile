@@ -79,6 +79,7 @@ namespace LovePlus.Demo
             loverHomeDate = loverHomeHud.RealDateText;
             var footer = CreateOriginalStatusSurface(loverHomeRoot.transform, "Active Footer");
             loverHomeActive = AddText("Active", footer.transform, "", 12, Ink, Vector2.zero, new Vector2(220, 28), TextAnchor.MiddleCenter);
+            phoneBadge = LovePlusCompanionPanel.RoomIcon(loverHomeActive.transform, () => OpenPhone(false));
             loverSaveDialog = gameObject.AddComponent<LovePlusMyroomSaveDialog>();
             loverSaveDialog.Initialize(loverHomeRoot.transform, uiFont, () => TrySavePersistentSession("lover-manual-save"),
                 ShowTitle, PlayUiSoundEffect, content, top, footer);
@@ -241,6 +242,7 @@ namespace LovePlus.Demo
             loverHomeContent.GetComponent<LovePlusHomeMenuLayout>().SetSkipMode(false);
             loverHomeSdArea.gameObject.SetActive(true);
             loverHomeActive.gameObject.SetActive(true);
+            phoneBadge.transform.parent.gameObject.SetActive(companionOptions?.Enabled == true && !IsMyroomDebugTest && !profilePreviewOnly && dateTravelDebugOriginal == null);
             loverHomeActionPanel.gameObject.SetActive(true);
             if (loverHomeCalendarButton == null)
             {

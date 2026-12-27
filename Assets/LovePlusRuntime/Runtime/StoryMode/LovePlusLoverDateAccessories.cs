@@ -367,7 +367,14 @@ namespace LovePlus.Scenario
             }
         }
 
-        public void GenerateDate() => Generate(1);
+        int suggestedItem = -1;
+        public void GenerateDate() => GenerateDate(-1);
+        public void GenerateDate(int preferred)
+        {
+            suggestedItem = preferred;
+            try { Generate(1); }
+            finally { suggestedItem = -1; }
+        }
         public void GenerateOrdinary() => Generate(0);
         public void GenerateSchool() => Generate(2);
 
@@ -430,6 +437,9 @@ namespace LovePlus.Scenario
                 for (var attempt = 0; attempt < 10; attempt++)
                 {
                     var selected = eligible[Draw(eligible.Count)];
+                    if (attempt == 0 && requested < 0 && suggestedItem >= 0)
+                        selected = eligible.FirstOrDefault(c => (c.Item.flags & 3) == 0 &&
+                            c.Item.owned == suggestedItem) ?? selected;
                     if (!AddGenerated(selected.Item.selector)) continue;
                     if (selected.Item.category == requested) requested = -1;
                     candidates.Remove(selected);

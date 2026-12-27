@@ -58,7 +58,7 @@
 
 ## 扩展与自定义
 
-- **AI 女友 Demo**：标题「通信」进入独立 AI 房间，支持可配置的模型对话、日语语音与表情动作。详见 [AI 女友指南](docs/guide/ai-girlfriend-demo.md)。
+- **AI 陪伴**：标题「通信」进入独立面对面房间，可按存档授权借用 L TALK 的文字模型。AI 设置统一放在游戏主页的「选项」→「AI 陪伴」。小手机提供 L TALK 短信，可另行启用视频、语音通话和 AI 见面聊天。详见 [AI 女友指南](docs/guide/ai-girlfriend-demo.md)。
 
 - **高清重绘资源**：游戏支持加载高清重绘资源，仓库内置了配套的 Studio 工具，可在本地配合 AI 或手绘自行重绘素材（详见 [Studio 说明](docs/guide/redraw-studio-guide.md)）。
 - **文本与汉化补丁**：支持标准 LayeredFS 补丁（`.zip` 或文件夹），在资源构建器中选择即可覆盖（目前仅测试过 [YuriYuriLove/NLPPCHN](https://github.com/YuriYuriLove/NLPPCHN) 汉化补丁）。

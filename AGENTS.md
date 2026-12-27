@@ -10,7 +10,7 @@
 - **平台**：主平台为 **Android 竖屏（ARM64 / IL2CPP）**；**iOS** 共用游戏逻辑，通过独立平台桥接与资源分包适配（支持范围以 [`docs/guide/developer-guide.md`](docs/guide/developer-guide.md) 为准）。
 - **Unity 版本**：以 [`ProjectSettings/ProjectVersion.txt`](ProjectSettings/ProjectVersion.txt) 为准（当前为 `2022.3.62f3c1`）。
 - **历史命名提示**：`LovePlusDemo`、`StoryMode` 等目录名沿用自早期原型，实际承载完整的朋友模式、恋人模式、回想模式、日程、邮件、约会、互动、图库与地图逻辑；检索功能时请按符号名（`LovePlusFriend*`、`LovePlusLover*`、`LovePlusSchedule*` 等）定位，勿按目录名臆测。
-- **独立 AI 女友 Demo**：从 Title「通信」进入，复用 L+ 房间表现与公共 UI，基于存档快照运行。模型返回中文回复与日文配音文本，API 凭据从 Git 忽略的本地配置读取。详见 [AI 女友指南](docs/guide/ai-girlfriend-demo.md)。
+- **AI 房间与 L TALK**：从游戏主页「选项」→「AI 陪伴」配置本机共用的「模型与连接」。短信、通话、LOVE PLUS 和约会互动的授权按存档和角色设置，陪伴记录保存在本机。标题「通信」使用独立房间和存档快照，可按档授权借用 L TALK 的文字模型，独立房间配置优先。详见 [AI 女友指南](docs/guide/ai-girlfriend-demo.md)。
 
 ---
 

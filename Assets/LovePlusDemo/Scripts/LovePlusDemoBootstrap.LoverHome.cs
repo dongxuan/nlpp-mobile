@@ -39,6 +39,7 @@ namespace LovePlus.Demo
             loverAppointmentAutoSuppressed = false;
             if (persistentSession.ScenarioState.ReadU8Flag(0x0400083b) != 0) { StartLoverTravel(); return; }
             storyModeSession.EnterLoverHome();
+            ActivateCompanion(persistentSession);
             ObserveAudioHomeMap();
             HomeProcessPersonEyesOwner();
             var homePresentation = EnsureHomeScenePresentation();
@@ -69,6 +70,7 @@ namespace LovePlus.Demo
             if (clockFailure != null) Debug.LogWarning("LOVEPLUS_HOME_CLOCK_PENDING: " + clockFailure);
             EnsureLoverHomeSd();
             if (!suppressAutoDispatch) ContinueLoverHome(clockFailure);
+            if (!suppressAutoDispatch && clockFailure == null) CompanionDaily();
         }
 
         private void RefreshLoverHomeClockDeliveries(DateTime now, bool deliverMail)

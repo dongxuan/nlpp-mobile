@@ -21,6 +21,8 @@ namespace LovePlus.Scenario
             ScheduledAt = new DateTime(executedAt.Year, executedAt.Month, executedAt.Day,
                 scheduledHour, scheduledMinute, 0, executedAt.Kind);
         }
+        // Transient, supplied only by the live RT phone owner.
+        [Newtonsoft.Json.JsonIgnore] public LovePlusCompanionLook CompanionLook { get; set; }
         public int SourceSlot { get; }
         public int DateType { get; }
         public int MainMap { get; }

@@ -39,7 +39,7 @@ namespace LovePlus.Scenario
         public static Result Resolve(int girl, int month, int personality, int feeling,
             bool relationshipFlag5, LovePlusLoverAppearanceState appearance,
             Func<int, bool> ownsInventoryItem, Func<uint, uint> random,
-            Func<Result> schoolFallback, int context = 3)
+            Func<Result> schoolFallback, int context = 3, int suggestedStyle = -1)
         {
             if (girl < 0 || girl >= 3 || month < 1 || month > 12 || personality < 0 || personality >= 4 ||
                 (context != 3 && context != 22)) throw new ArgumentOutOfRangeException();
@@ -49,7 +49,8 @@ namespace LovePlus.Scenario
             var originalStyle = appearance.style_263.Value;
             var preferredStyle = PreferredStyle(girl, personality, appearance);
             int style = appearance.preference_264.Value;
-            if (style == -1) style = relationshipFlag5 ? preferredStyle : originalStyle;
+            if (style == -1) style = relationshipFlag5 ? preferredStyle :
+                context == 3 && suggestedStyle >= 0 && suggestedStyle < 3 ? suggestedStyle : originalStyle;
             else if (style == 3) style = feeling > 191 ? 3 : originalStyle;
             var palette = personality == 0 || personality == 2 ? 1 : 2;
             var season = month >= 3 && month <= 5 ? 0 : month >= 6 && month <= 8 ? 1 :

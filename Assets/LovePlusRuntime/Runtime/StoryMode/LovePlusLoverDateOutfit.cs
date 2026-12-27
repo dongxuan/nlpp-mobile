@@ -212,7 +212,8 @@ namespace LovePlus.Scenario
             else prepared = LovePlusLoverDateCoordinate.Prepare(girl, 3, entry.ExecutedAt.Month,
                 personality, feeling, LovePlusGirlFeelingRules.Level(personality, feeling), charm, 0, 0,
                 transactionLover.Appearance, transactionLover.FashionRelationship, ownsItem,
-                ownsSpecialItem, random ?? transactionGame.NextRandom);
+                ownsSpecialItem, random ?? transactionGame.NextRandom,
+                look: entry.IsSkip ? null : entry.CompanionLook);
             transactionLover.ApplyPreparedDateAppearance(prepared);
             return new LovePlusLoverDateOutfit(girl, charm, prepared, transactionLover, ownsItem, ownsSpecialItem);
         }

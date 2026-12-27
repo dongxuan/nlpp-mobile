@@ -178,7 +178,9 @@ namespace LovePlus.Demo
                 RecreateStoryModeSession();
                 scenarioRuntimeCompleted = scenarioRunSucceeded = true;
                 StopOriginalScenario();
+                var dateOwner = persistentSession;
                 ShowLoverHome();
+                StageCompanionDate(dateOwner, owner.ExecutionClock, "和你完成了一次见面");
             }
             catch (Exception error) { AbortCallingDate(error.ToString()); }
             finally { callingDateAdvancing = false; }

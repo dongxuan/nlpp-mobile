@@ -27,7 +27,8 @@ namespace LovePlus.Demo
             settingsOverlay?.ConfigureScriptBankEntry(OpenDebugScriptBank);
             settingsOverlay?.ConfigureTravelDreamEntry(ShowTravelDreamDebugMenu);
             if (host == LovePlusGameSettingsHost.Myroom && CanEditLoverDebugData)
-                settingsOverlay?.ConfigureLoverDebugEntries(OpenDebugLoverClock, OpenDebugLoverPlayer);
+                settingsOverlay?.ConfigureLoverDebugEntries(OpenDebugLoverClock, OpenDebugLoverPlayer,
+                    CanOpenCompanionMindDebug ? OpenCompanionMindDebug : null);
             else
                 settingsOverlay?.ConfigureLoverDebugEntries(ExplainRoomDebugEntry, ExplainRoomDebugEntry);
             RefreshDebugExtraResourcesToggle();

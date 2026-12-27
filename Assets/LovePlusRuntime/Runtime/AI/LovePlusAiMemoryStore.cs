@@ -4,10 +4,18 @@ using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
 using Newtonsoft.Json;
+using LovePlus.Scenario;
 using UnityEngine;
 
 namespace LovePlus.AI
 {
+    [UnityEngine.Scripting.Preserve]
+    public sealed class LovePlusAiFloor
+    {
+        public string id, channel, at, sent, received;
+        public int number;
+    }
+
     [UnityEngine.Scripting.Preserve]
     [JsonObject(MemberSerialization.OptOut)]
     public sealed class LovePlusAiHeroineMemory
@@ -19,8 +27,27 @@ namespace LovePlus.AI
         public int? saved_hair_style;
         public byte? saved_hair_color;
         public string last_outfit_label;
+        public string last_appearance;
         public List<string> notes = new List<string>();
         public List<string> recent_topics = new List<string>();
+        public List<LovePlusAiFloor> floors = new List<LovePlusAiFloor>();
+        public LovePlusContextTrace context;
+        public int lastFloor;
+        public Dictionary<string, string> topicSources = new Dictionary<string, string>();
+        public Dictionary<string, string> noteSources = new Dictionary<string, string>();
+
+        public void TraceTopics(LovePlusContextTrace trace, int limit, bool includeNotes)
+        {
+            for (int i = Math.Max(0, recent_topics.Count - limit); i < recent_topics.Count; i++)
+                if (topicSources.TryGetValue(recent_topics[i], out var id)) trace.Quote(id);
+            if (includeNotes)
+                foreach (var note in notes)
+                    if (noteSources.TryGetValue(note, out var source))
+                    {
+                        var floor = floors.FindLast(f => f.id == source);
+                        if (floor != null) trace.Digest(source, $"第 {floor.number} 楼记忆笔记");
+                    }
+        }
     }
 
     [UnityEngine.Scripting.Preserve]
@@ -47,13 +74,16 @@ namespace LovePlus.AI
 
         private readonly string filePath;
         private LovePlusAiMemoryDocument document;
+        private readonly bool unreadable;
+        public bool SaveFailed { get; private set; }
 
         public string FilePath => filePath;
 
         public LovePlusAiMemoryStore(string explicitPath = null)
         {
             filePath = !string.IsNullOrWhiteSpace(explicitPath) ? explicitPath : ResolveDefaultPath();
-            document = LoadOrCreate(filePath);
+            document = LoadOrCreate(filePath, out unreadable);
+            SaveFailed = unreadable;
         }
 
         public static string ResolveDefaultPath()
@@ -94,37 +124,83 @@ namespace LovePlus.AI
             Save();
         }
 
-        public void RecordTurn(int girl, string userInput, string replyText, string memoryNote, string mood)
+        public void RecordTurn(int girl, string userInput, string replyText, string memoryNote, string mood,
+            LovePlusContextTrace trace = null, string channel = "通信", string displayed = null, DateTime? at = null)
         {
             var mem = ForGirl(girl);
+            var id = trace?.current ?? Guid.NewGuid().ToString("N");
+            trace?.Complete(id, mem.context);
+            mem.context = trace;
+            mem.floors.Add(new LovePlusAiFloor {
+                id = id, number = ++mem.lastFloor, channel = channel,
+                at = (at ?? DateTime.Now).ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture), sent = displayed ?? userInput, received = replyText
+            });
             mem.last_visit_utc = DateTime.UtcNow.ToString("O");
             if (!string.IsNullOrEmpty(mood))
                 mem.last_mood = LovePlusAiMoodState.NormalizeMood(mood);
 
             var candidateNote = SanitizeNote(memoryNote) ?? TryExtractHeuristicNote(userInput);
             if (!string.IsNullOrEmpty(candidateNote))
+            {
                 AddNoteInternal(mem, candidateNote);
+                mem.noteSources[candidateNote] = id;
+            }
 
-            var cleanUser = TrimCompact(userInput, 36);
+            var cleanUser = TrimCompact(channel == "通信" ? userInput : "【" + channel + "】" + userInput, 36);
             var cleanReply = TrimCompact(replyText, 42);
-            if (!string.IsNullOrEmpty(cleanUser) && !cleanUser.StartsWith("（动作互动：", StringComparison.Ordinal))
+            if (!string.IsNullOrWhiteSpace(userInput) && !string.IsNullOrEmpty(cleanUser) &&
+                !userInput.StartsWith("（动作互动：", StringComparison.Ordinal) &&
+                !cleanUser.StartsWith("（动作互动：", StringComparison.Ordinal))
             {
                 var topic = "玩家：「" + cleanUser + "」→ 她：「" + cleanReply + "」";
                 mem.recent_topics.RemoveAll(t => string.Equals(t, topic, StringComparison.Ordinal));
                 mem.recent_topics.Add(topic);
+                mem.topicSources[topic] = id;
                 while (mem.recent_topics.Count > MaxRecentTopics)
+                {
+                    mem.topicSources.Remove(mem.recent_topics[0]);
                     mem.recent_topics.RemoveAt(0);
+                }
             }
 
             Save();
         }
 
-        public void UpdateAppearanceMemory(int girl, (int family, int style)? hairOverride, byte? hairColorOverride, string outfitLabel)
+        public bool DeleteFloor(int girl, string id)
+        {
+            if (unreadable || string.IsNullOrEmpty(id)) return false;
+            var mem = ForGirl(girl);
+            if (mem.floors.RemoveAll(f => f.id == id) == 0) return false;
+            mem.context?.Forget(id);
+            void RemoveSource(List<string> values, Dictionary<string, string> sources)
+            {
+                foreach (var key in new List<string>(sources.Keys))
+                    if (sources[key] == id) { values.Remove(key); sources.Remove(key); }
+            }
+            RemoveSource(mem.recent_topics, mem.topicSources);
+            RemoveSource(mem.notes, mem.noteSources);
+            Save();
+            if (!SaveFailed) return true;
+            document = LoadOrCreate(filePath, out _);
+            return false;
+        }
+
+        public void AppendAfterText(int girl, string id, string text)
+        {
+            var list = ForGirl(girl).floors;
+            if (list.Count == 0 || list[list.Count - 1].id != id) return;
+            list[list.Count - 1].received += "\n" + text;
+            Save();
+        }
+
+        public void UpdateAppearanceMemory(int girl, (int family, int style)? hairOverride, byte? hairColorOverride, string outfitLabel,
+            string appearance = null)
         {
             var mem = ForGirl(girl);
             mem.saved_hair_family = hairOverride?.family;
             mem.saved_hair_style = hairOverride?.style;
             mem.saved_hair_color = hairColorOverride;
+            mem.last_appearance = TrimCompact(appearance, 100);
             if (!string.IsNullOrWhiteSpace(outfitLabel))
                 mem.last_outfit_label = TrimCompact(outfitLabel, 40);
             Save();
@@ -154,18 +230,22 @@ namespace LovePlus.AI
 
         public void Save()
         {
+            if (unreadable) return;
             try
             {
                 EnsureValidDocument();
                 var dir = Path.GetDirectoryName(filePath);
                 if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
                 var tmp = filePath + ".tmp";
-                File.WriteAllText(tmp, JsonConvert.SerializeObject(document, Formatting.Indented));
-                if (File.Exists(filePath)) File.Delete(filePath);
-                File.Move(tmp, filePath);
+                using (var output = File.CreateText(tmp))
+                    JsonSerializer.CreateDefault().Serialize(output, document);
+                if (File.Exists(filePath)) File.Replace(tmp, filePath, null);
+                else File.Move(tmp, filePath);
+                SaveFailed = false;
             }
             catch (Exception error)
             {
+                SaveFailed = true;
                 Debug.LogWarning("AI memory save skipped: " + error.GetType().Name);
             }
         }
@@ -179,6 +259,8 @@ namespace LovePlus.AI
             mem.notes.Add(clean);
             while (mem.notes.Count > MaxNotes)
                 mem.notes.RemoveAt(0);
+            foreach (var key in new List<string>(mem.noteSources.Keys))
+                if (!mem.notes.Contains(key)) mem.noteSources.Remove(key);
         }
 
         public static string SanitizeNote(string raw)
@@ -230,22 +312,28 @@ namespace LovePlus.AI
                 document.heroines[i] ??= new LovePlusAiHeroineMemory();
                 document.heroines[i].notes ??= new List<string>();
                 document.heroines[i].recent_topics ??= new List<string>();
+                document.heroines[i].floors ??= new List<LovePlusAiFloor>();
+                document.heroines[i].topicSources ??= new Dictionary<string, string>();
+                document.heroines[i].noteSources ??= new Dictionary<string, string>();
             }
         }
 
-        private static LovePlusAiMemoryDocument LoadOrCreate(string path)
+        private static LovePlusAiMemoryDocument LoadOrCreate(string path, out bool unreadable)
         {
+            unreadable = false;
             try
             {
                 if (!string.IsNullOrEmpty(path) && File.Exists(path))
                 {
                     var parsed = JsonConvert.DeserializeObject<LovePlusAiMemoryDocument>(File.ReadAllText(path));
                     if (parsed?.heroines?.Length == 3) return parsed;
+                    unreadable = true;
                 }
             }
             catch
             {
-                // Corrupt or unreadable AI memory falls back to a clean in-memory document.
+                // Never overwrite a file we failed to load with an empty conversation.
+                unreadable = true;
             }
             return new LovePlusAiMemoryDocument();
         }

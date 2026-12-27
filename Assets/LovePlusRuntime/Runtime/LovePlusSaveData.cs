@@ -18,6 +18,8 @@ namespace LovePlus.Scenario
         [JsonProperty(Required = Required.Always)] public int format_version = 3;
         [JsonProperty(Required = Required.Always)] public long revision;
         public string saved_at_utc;
+        // Process-only identity of the exact selected JSON, including .bak fallback.
+        [JsonIgnore] internal string localContentId;
         public LovePlusProgressionSnapshot progression;
         public ScenarioGameStateSnapshot scenario_state;
         public LovePlusStoryModeSnapshot story_mode;
@@ -425,6 +427,20 @@ namespace LovePlus.Scenario
         private const string SummaryCacheFileName = "save-select-cache.json";
         private readonly string rootDirectory;
         public string LocalRoot => rootDirectory;
+        internal Action<LovePlusPersistentSession, string, bool> SessionBoundary;
+        internal Action<string> SlotReplaced;
+
+        internal void NotifyReplacement(string slot)
+        {
+            if (IsStorySlot(slot)) SlotReplaced?.Invoke(slot);
+        }
+
+        private static string ContentId(string json)
+        {
+            // An unavailable optional identity must never prevent saving or loading.
+            try { return LovePlusCompanionJournal.Fingerprint(json); }
+            catch (Exception) { return null; }
+        }
         private readonly object summaryCacheLock = new object();
         private Dictionary<string, LovePlusFileSelectSlotSummary> memorySummaryCache;
 
@@ -444,6 +460,7 @@ namespace LovePlus.Scenario
         {
             ValidateSlot(slot);
             var json = LovePlusSaveCodec.Serialize(document);
+            document.localContentId = SessionBoundary == null ? null : ContentId(json);
             Directory.CreateDirectory(rootDirectory);
 
             var primary = PathFor(slot, ".json");
@@ -557,6 +574,7 @@ namespace LovePlus.Scenario
                 try { File.Move(staging, primary); }
                 catch (IOException) when (SaveFilesOccupied(slot)) { return false; }
                 published = true;
+                NotifyReplacement(slot);
                 TryUpdateFileSelectSummaryAfterWrite(slot, document);
                 return true;
             }
@@ -590,16 +608,24 @@ namespace LovePlus.Scenario
                 $"No valid LovePlus save exists for slot {slot}.", primary);
         }
 
-        public bool TryLoad(string slot, out LovePlusSaveDocument document)
+        public bool TryLoad(string slot, out LovePlusSaveDocument document) =>
+            TryLoadCore(slot, out document, SessionBoundary != null);
+
+        // Title settings can grant access before companionship is enabled. Identify the
+        // exact on-disk save without changing the normal session's load/save callbacks.
+        internal bool TryLoadForCompanion(string slot, out LovePlusSaveDocument document) =>
+            TryLoadCore(slot, out document, true);
+
+        private bool TryLoadCore(string slot, out LovePlusSaveDocument document, bool identify)
         {
             ValidateSlot(slot);
             RecoverInterruptedImport(slot);
             var primary = PathFor(slot, ".json");
-            if (TryRead(primary, out document))
+            if (TryRead(primary, out document, identify))
             {
                 return true;
             }
-            return TryRead(PathFor(slot, ".bak"), out document);
+            return TryRead(PathFor(slot, ".bak"), out document, identify);
         }
 
         public void Delete(string slot)
@@ -618,6 +644,7 @@ namespace LovePlus.Scenario
             var slotPhotos = SlotPhotoDirectory(slot);
             if (Directory.Exists(slotPhotos)) Directory.Delete(slotPhotos, true);
             InvalidateFileSelectSummary(slot);
+            NotifyReplacement(slot);
         }
 
         private string SummaryCachePath => Path.Combine(rootDirectory, SummaryCacheFileName);
@@ -824,7 +851,7 @@ namespace LovePlus.Scenario
             catch (IOException) when (SaveFilesOccupied(slot)) { } // A competing publisher owns the slot.
         }
 
-        private bool TryRead(string path, out LovePlusSaveDocument document)
+        private bool TryRead(string path, out LovePlusSaveDocument document, bool identify = false)
         {
             document = null;
             if (!File.Exists(path))
@@ -833,7 +860,9 @@ namespace LovePlus.Scenario
             }
             try
             {
-                document = LovePlusSaveCodec.Deserialize(File.ReadAllText(path, Encoding.UTF8));
+                var json = File.ReadAllText(path, Encoding.UTF8);
+                document = LovePlusSaveCodec.Deserialize(json);
+                if (identify) document.localContentId = ContentId(json);
                 return true;
             }
             catch (Exception exception) when (
@@ -987,6 +1016,7 @@ namespace LovePlus.Scenario
         public string SavedAtUtc { get; private set; }
         public bool HasLoadedSave { get; private set; }
         public string SlotName => slot;
+        internal string LocalContentId { get; private set; }
         public bool HasScheduledEventCheckpoint => scheduledEventCheckpoint != null;
         public bool CanSave => pendingHomeSave == null && !saveDeleted && Progression != null && Progression.IsAtEventBoundary;
         public LovePlusSharedBandSettingsSnapshot CaptureCommonBandSettings() => store.LoadSharedBandSettings();
@@ -1009,7 +1039,7 @@ namespace LovePlus.Scenario
             BindProcessRandom(restoreSnapshotState: scheduledEventCheckpoint != null ||
                 loaded.StoryMode.Phase == LovePlusStoryModePhase.Faulted);
             StoryMode = loaded.StoryMode;
-            RecordCommittedSave(document);
+            RecordCommittedSave(document, loading: true);
             saveDeleted = false;
             PendingPasswordRewardNotifications = LovePlusPasswordReceiptKind.None;
             ApplyPasswordRewards();
@@ -1092,6 +1122,7 @@ namespace LovePlus.Scenario
             scheduledEventCheckpoint = null;
             SavedAtUtc = null;
             HasLoadedSave = false;
+            LocalContentId = null;
             saveDeleted = false;
         }
 
@@ -1215,12 +1246,15 @@ namespace LovePlus.Scenario
             return document;
         }
 
-        private void RecordCommittedSave(LovePlusSaveDocument document)
+        private void RecordCommittedSave(LovePlusSaveDocument document, bool loading = false)
         {
             Revision = document.revision;
             SavedAtUtc = document.saved_at_utc;
             HasLoadedSave = true;
             SlotOwner.storySessionRecovery = document.story_session_recovery;
+            var previous = LocalContentId;
+            LocalContentId = document.localContentId;
+            store.SessionBoundary?.Invoke(this, previous, loading);
         }
 
         /// <summary>

@@ -23,6 +23,10 @@ namespace LovePlus.Demo
         public string protocol, endpoint, model, api_key, resource_id;
         public string secret_id, secret_key, session_token, engine, language;
         public int timeout_seconds = 90;
+        public float speed = 1f, semitones;
+        // Null preserves legacy private-file ASR. UI profiles use separate credentials.
+        [JsonIgnore] internal LovePlusAiSpeechSettings recognition;
+        [JsonIgnore] internal LovePlusAiSpeechSettings Recognition => recognition ?? this;
         public JObject extra_body;
         public string[] voice_ids = new string[3];
         public string[] reference_ids;
@@ -95,7 +99,11 @@ namespace LovePlus.Demo
         /// Automatically falls back to app-owned config.app.json when Android FUSE/MTP permissions
         /// lock config.local.json (EACCES), and salvages valid chat or speech sections independently.
         /// </summary>
-        public static LovePlusAiSettings LoadForRuntime(out string warningMessage, out string diagnosticReason)
+        public static LovePlusAiSettings LoadForRuntime(out string warningMessage, out string diagnosticReason) =>
+            LoadForRuntime(out warningMessage, out diagnosticReason, out _);
+
+        internal static LovePlusAiSettings LoadForRuntime(out string warningMessage, out string diagnosticReason,
+            out bool configured)
         {
             warningMessage = null;
             diagnosticReason = null;
@@ -129,7 +137,9 @@ namespace LovePlus.Demo
                 }
             }
 
-            if (candidates.Count == 0)
+            // A broken private config must not silently switch to another model.
+            configured = candidates.Count != 0;
+            if (!configured)
                 return new LovePlusAiSettings { mode = "offline" };
 
             var sawAccessDenied = false;
@@ -409,7 +419,9 @@ namespace LovePlus.Demo
             var path = ResolveConfigPath(out var explicitPath);
             var appFallback = ResolveAppFallbackConfigPath();
             string existing = null;
-            foreach (var candidate in explicitPath ? new[] { path } : new[] { path, appFallback })
+            var candidates = explicitPath ? new[] { path } :
+                SafeLastWriteUtc(appFallback) >= SafeLastWriteUtc(path) ? new[] { appFallback, path } : new[] { path, appFallback };
+            foreach (var candidate in candidates)
             {
                 try
                 {
@@ -511,6 +523,11 @@ namespace LovePlus.Demo
             var url = ValidateUrl(chat.base_url);
             if (!url.IsLoopback && string.IsNullOrWhiteSpace(chat.api_key)) throw new FormatException();
             if (!speech.enabled) return;
+            ValidateSpeech(speech);
+        }
+
+        internal static void ValidateSpeech(LovePlusAiSpeechSettings speech)
+        {
             var speechUrl = ValidateUrl(speech.endpoint);
             if (speech.voice_ids == null || speech.voice_ids.Length != 3 || speech.timeout_seconds < 5 || speech.timeout_seconds > 180) throw new FormatException();
             switch (speech.protocol)

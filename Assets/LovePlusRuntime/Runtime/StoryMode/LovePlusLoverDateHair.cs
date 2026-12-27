@@ -9,7 +9,7 @@ namespace LovePlus.Scenario
         private static readonly int[] StyleClasses = { 2,2,1,2,0,0,0,1,1,0,-1,-1,-1,-1,1,2,0,1,2,0,1,-1,-1,-1 };
 
         public static int Resolve(int girl, int family, int bodyStyle, int background, int feelingCategory,
-            LovePlusLoverAppearanceState appearance, Func<uint, uint> random)
+            LovePlusLoverAppearanceState appearance, Func<uint, uint> random, int suggestedHair = 0)
         {
             if (girl < 0 || girl >= 3 || family < 0 || family >= 3) throw new ArgumentOutOfRangeException();
             if (random == null || appearance == null) throw new ArgumentNullException();
@@ -46,6 +46,8 @@ namespace LovePlus.Scenario
                 score = Math.Max(0, score + shift);
                 var preference = appearance.hair_preferences_215[family * 24 + style];
                 if (preference < 0) continue;
+                if (request == 0 && appearance.hair_214 <= 0 && suggestedHair > 0 &&
+                    Hair[girl * 3 + family][style * 2 + 1] == suggestedHair) score += 30;
                 score += preference == 5 ? 70 : preference > 0 ? 30 : 0;
                 if (score > best) { best = score; choices.Clear(); }
                 if (score == best) choices.Add(style);
@@ -55,6 +57,9 @@ namespace LovePlus.Scenario
             if (index >= choices.Count) throw new InvalidOperationException("Original hair RNG returned an invalid index.");
             return Selector(girl, family, choices[(int)index]);
         }
+
+        public static int Arrangement(int girl, int family, int style) =>
+            Selector(girl, family, style) < 0 ? 0 : Hair[girl * 3 + family][style * 2 + 1];
 
         public static int Selector(int girl, int family, int style)
         {

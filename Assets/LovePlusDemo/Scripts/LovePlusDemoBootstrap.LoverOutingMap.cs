@@ -108,6 +108,9 @@ namespace LovePlus.Demo
             loverTownMap = new LovePlusLoverTownMap(state);
             loverTownMapText = LovePlusFriendMailTextCatalog.LoadFromResources();
             var area = reviewedSpot >= 0 ? reviewedSpot.Value / 100 : loverInvitationMapPicker.InitialArea;
+            var suggestion = CompanionProposalFor(transaction);
+            if (!review && suggestion != null && date.Date == suggestion.when.Date &&
+                prices.ContainsKey(suggestion.spot)) area = LovePlusLoverAppointmentCatalog.Find(suggestion.spot).Area;
             // A replacement selector can borrow the running cover. Its old
             // transition callback no longer owns the map and must do nothing.
             if (townMapTransition?.IsRunning == true) BuildLoverTownMapViewport(area);
