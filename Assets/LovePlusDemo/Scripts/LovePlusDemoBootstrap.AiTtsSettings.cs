@@ -42,7 +42,7 @@ namespace LovePlus.Demo
 
         private void ResetAiTtsDraftFromSettings()
         {
-            var sp = aiSettings?.speech;
+            var sp = aiStandaloneSettings?.speech;
             var isOpenAiSpeech = string.Equals(sp?.protocol, "openai-speech", StringComparison.Ordinal);
             aiTtsDraftEnabled = sp != null && sp.enabled;
             aiTtsDraftEndpoint = isOpenAiSpeech && !string.IsNullOrWhiteSpace(sp.endpoint) ? sp.endpoint : string.Empty;
@@ -84,7 +84,7 @@ namespace LovePlus.Demo
         private bool HasSavedOpenAiSpeechKeyForEndpoint(string candidateEndpoint)
         {
             if (aiTtsDraftClearKey) return false;
-            var sp = aiSettings?.speech;
+            var sp = aiStandaloneSettings?.speech;
             if (sp == null || !string.Equals(sp.protocol, "openai-speech", StringComparison.Ordinal) ||
                 string.IsNullOrWhiteSpace(sp.api_key) || string.IsNullOrWhiteSpace(sp.endpoint))
                 return false;
@@ -108,13 +108,13 @@ namespace LovePlus.Demo
             var typed = LovePlusOpenAiSpeech.NormalizeApiKey(aiTtsDraftTypedKey);
             if (!string.IsNullOrEmpty(typed)) return typed;
             if (HasSavedOpenAiSpeechKeyForEndpoint(normalizedEndpoint))
-                return LovePlusOpenAiSpeech.NormalizeApiKey(aiSettings.speech.api_key);
+                return LovePlusOpenAiSpeech.NormalizeApiKey(aiStandaloneSettings.speech.api_key);
             return string.Empty;
         }
 
         private void OpenAiTtsSettingsFromMenu()
         {
-            if (!CanConfigureAi()) return;
+            if (aiRoomLink != null || !CanConfigureAi()) return;
             ResetAiTtsDraftFromSettings();
             ShowAiTtsSettingsModal();
         }
@@ -648,6 +648,7 @@ namespace LovePlus.Demo
 
         private void SaveAiTtsDraftToDisk(Action refreshUi)
         {
+            if (aiRoomLink != null || aiStandaloneSettings == null) return;
             try
             {
                 var draft = new LovePlusOpenAiSpeechDraft
@@ -662,14 +663,10 @@ namespace LovePlus.Demo
                 };
 
                 var reloaded = LovePlusAiSettings.SaveOpenAiSpeechConfig(draft);
-                aiSettings = reloaded;
-                aiDiagnostics = new LovePlusAiDiagnostics(
-                    aiSettings.chat?.api_key,
-                    aiSettings.speech?.api_key,
-                    aiSettings.speech?.secret_id,
-                    aiSettings.speech?.secret_key,
-                    aiSettings.speech?.session_token);
-                aiServices = new LovePlusAiServices(aiSettings, aiDiagnostics);
+                aiStandaloneSettings = reloaded;
+                aiHasPrivateConfig = true;
+                aiStartupConfigWarning = null;
+                BindAiRoomServices();
 
                 // Rebuild conversation binding seamlessly if room is already initialized, preserving full isolation.
                 if (aiConversation != null)
@@ -682,10 +679,12 @@ namespace LovePlus.Demo
 
                 aiTtsDraftTypedKey = string.Empty;
                 aiTtsDraftClearKey = false;
-                if (!string.IsNullOrWhiteSpace(aiSettings.speech?.endpoint))
-                    aiTtsDraftEndpoint = aiSettings.speech.endpoint;
+                if (!string.IsNullOrWhiteSpace(reloaded.speech?.endpoint))
+                    aiTtsDraftEndpoint = reloaded.speech.endpoint;
                 aiPanel?.SetStatus(AiReadyStatus);
-                aiTtsLastFeedback = aiSettings.mode == "offline"
+                aiTtsLastFeedback = aiSettings.speech != reloaded.speech
+                    ? "已保存。当前优先使用「AI 陪伴」授权给标题通信的配音设置。"
+                    : aiSettings.mode == "offline"
                     ? "语音配置已保存！（当前未配置聊天模型，支持随时独立试听；配置聊天模型后自动开启语音对话）"
                     : (aiSettings.speech.enabled ? "已保存并立即生效！现在发消息即可听到三角色日语语音。" : "已保存（语音合成当前已关闭）。");
                 aiDiagnostics?.Add("保存语音设置", new

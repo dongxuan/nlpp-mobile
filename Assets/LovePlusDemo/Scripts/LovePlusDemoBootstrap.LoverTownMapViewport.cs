@@ -251,6 +251,8 @@ namespace LovePlus.Demo
                                 SelectTownMapArea(selected);
                             });
                         button.name = "Town Map Area " + index;
+                        if (picker?.AreaPin(index) is string marker)
+                            LovePlusPromiseMarkers.MarkDestination(button, uiFont, marker);
                         townMapMarkers.Add(CreateTownMapMarker(button, positions[index]));
                     }
                     if (picker != null && !reviewedSpot.HasValue && areas.Length == 0)
@@ -274,6 +276,10 @@ namespace LovePlus.Demo
                         button.name = (picker?.ScriptMapMode is 8 or 9 ? "Quest Map Choice " :
                             picker?.ScriptMapMode.HasValue == true ? "Date Map Choice " :
                             picker?.Invitation != null ? "Telephone Place " : picker != null ? "Lover Outing Choice " : "Town Map Marker ") + row.Spot;
+                        if (picker?.MealSuggestions?.Contains(row.Spot) == true)
+                            LovePlusPromiseMarkers.MarkRestaurant(button, uiFont);
+                        else if (picker?.Pins != null && picker.Pins.TryGetValue(row.Spot, out var marker))
+                            LovePlusPromiseMarkers.MarkDestination(button, uiFont, marker);
                         townMapMarkers.Add(CreateTownMapMarker(button, positions[row.NativeIndex], row));
                     }
                     foreach (var neighbour in LovePlusLoverTownMap.NeighbouringAreas(area))
@@ -415,7 +421,11 @@ namespace LovePlus.Demo
             if (townMapView.HasPlaceList) { townMapView.ClosePlaceList(); return; }
             var page = loverTownMapRoot;
             var rows = TownMapRows(townMapSelectedArea);
-            townMapView.ShowPlaceList(rows.Select(row => loverTownMapText.Resolve(0x301, row.NameIndex)).ToArray(), index =>
+            var suggestions = CurrentTownMapPicker?.MealSuggestions;
+            var pins = CurrentTownMapPicker?.Pins;
+            townMapView.ShowPlaceList(rows.Select(row => loverTownMapText.Resolve(0x301, row.NameIndex) +
+                (suggestions?.Contains(row.Spot) == true ? " · 可看看" :
+                    pins != null && pins.TryGetValue(row.Spot, out var pin) ? " · " + pin : "")).ToArray(), index =>
             {
                 if (!ReferenceEquals(page, loverTownMapRoot) || !page.activeInHierarchy) return;
                 PlayUiSoundEffect(0x0100031au);

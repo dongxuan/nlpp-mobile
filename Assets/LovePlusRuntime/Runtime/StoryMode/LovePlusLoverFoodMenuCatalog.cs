@@ -12,6 +12,14 @@ namespace LovePlus.Scenario
             return System.Array.AsReadOnly(Menus[season][category < 29 ? (int)category : 1]);
         }
         public static int Count(uint category, int month) => Foods(category, month).Count;
+        internal static IEnumerable<int> SeasonalDishes(int month)
+        {
+            var tables = Menus[LovePlusLoverShopCatalog.Season(month)];
+            var seen = new HashSet<int>();
+            for (int category = 1; category < tables.Length; category++)
+                foreach (int id in tables[category])
+                    if (seen.Add(id)) yield return id;
+        }
         public static int Food(uint category, int index, int month)
         {
             var foods = Foods(category, month);

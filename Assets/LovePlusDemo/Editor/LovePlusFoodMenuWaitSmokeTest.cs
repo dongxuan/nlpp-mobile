@@ -45,17 +45,23 @@ namespace LovePlus.Demo.Editor
                         Check(host, sink, driver, dynamicBackground, barrier, travel, 64, inputFirst, fault);
                     CheckLateEnd(host, sink, driver, dynamicBackground, travel);
                 }
+                Check(host, sink, driver, dynamicBackground, barrier, false, 0, false, null, cancel: true);
             }
             finally { UnityEngine.Object.DestroyImmediate(holder); UnityEngine.Object.DestroyImmediate(ui); }
-            Debug.Log("LOVEPLUS_FOOD_MENU_WAIT_OK: 26 actual Date/Travel menu host/UI cases, checks=" + checks +
+            Debug.Log("LOVEPLUS_FOOD_MENU_WAIT_OK: 27 actual Date/Travel menu host/UI cases, checks=" + checks +
                 ";0/1/63/64 bank, input before/after old wait retirement, payment once, delayed KVS, " +
                 "empty all-wait, later816, ready/unready END/fault, late old-VM END and stale input; no complete transaction or rendered-frame claim.");
         }
 
         private static void Check(LovePlusDemoBootstrap host, UnityScenarioPresentationSink sink, ScenarioRuntimeDriver driver,
             LovePlusDynamicBackgroundPresentationController background, ScenarioAllPresentationBarrier barrier,
-            bool travel, int prefix, bool inputFirst, bool? retirement)
+            bool travel, int prefix, bool inputFirst, bool? retirement, bool cancel = false)
         {
+            var meal = cancel ? LovePlusDateMeal.PersonalChoice("汉堡") : LovePlusDateMeal.Find(new[] { "一起吃饭" }, true);
+            if (cancel) { meal.Ask(0); meal.ChooseMeal(); }
+            using var free = new LovePlusLoverFreeTimePanel(Get<RectTransform>(host, "safeAreaRoot"),
+                Get<Font>(host, "uiFont"), _ => "fixture") { Meal = meal };
+            Set(host, "loverDateFreeTimePanel", free);
             var field = travel ? "travelFoodMenuPanel" : "loverDateFoodMenuPanel";
             var show = travel ? "ShowTravelFoodMenu" : "ShowLoverDateFoodMenu";
             var mode = typeof(LovePlusDemoBootstrap).GetField("activePlayMode", Fields);
@@ -96,12 +102,29 @@ namespace LovePlus.Demo.Editor
             Need(runtime.RegisteredAsyncCommands.Count == Math.Min(64, prefix + 1) &&
                 runtime.RegisteredAsyncCommands.Last() == (prefix == 64 ? 55u : 816u), "Ordering changed its retained bank.");
             var food = menu.Candidates.Take(4).First(f => menu.Price(f) > 0 && menu.CanPurchase(f));
+            if (cancel)
+            {
+                Button(panel, "Food Menu Item " + food).onClick.Invoke();
+                var confirm = Button(panel, "Food Confirm").onClick;
+                Need(!meal.Conversation.Contains("离开") && meal.OrderFact == null, "a preview is not a cancellation");
+                Button(panel, "Food Cancel").onClick.Invoke();
+                confirm.Invoke();
+                Need(menu.PendingTicket == null && wallet.balance == initialBalance && meal.OrderFact == null &&
+                    meal.ProposalFact.Contains("离开") && meal.Conversation.Contains("没有点单"), "cancel changed the actual purchase");
+                Need(barrier.IsComplete(wait) && driver.ResumePending(999) == ScenarioRuntimeStatus.Completed &&
+                    menu.SelectedFood == 0 && runtime.ReturnValue == 0, "cancelled menu did not publish the empty result");
+                return;
+            }
             Action stale = null;
             void Choose()
             {
                 Button(panel, "Food Menu Item " + food).onClick.Invoke();
                 stale = Button(panel, "Food Confirm").onClick.Invoke;
+                Need(meal.OrderFact == null, "food preview produced an order");
                 stale();
+                Need(travel ? meal.OrderFact == null :
+                    meal.OrderFact == "约会时点了" + LovePlusFriendMailTextCatalog.LoadFromResources().Resolve(0x6300, food),
+                    "paid order was lost or crossed into travel");
                 Need(menu.PendingTicket == null && wallet.balance == initialBalance - menu.Price(food),
                     "Actual menu rejected a valid order or charged incorrectly (prefix=" + prefix + ").");
                 Need(menu.SelectedFood == 0, "Menu input published Process KVS before actual816 poll.");

@@ -50,6 +50,10 @@ namespace LovePlus.AI
     {
         public const string DefaultSceneId = "my_room";
 
+        // Selector 23 is a street backdrop used to depict an unspecified outing in video calls.
+        public static readonly LovePlusAiSceneSpot VideoOutdoors =
+            new LovePlusAiSceneSpot("video_outdoors", "外出中", 23, true, null, null);
+
         private static readonly LovePlusAiSceneSpot[] spots =
         {
             new LovePlusAiSceneSpot("my_room", "我的房间", 489, false, null,

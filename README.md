@@ -58,7 +58,7 @@
 
 ## 扩展与自定义
 
-- **AI 女友 Demo**：标题「通信」进入独立 AI 房间，支持可配置的模型对话、日语语音与表情动作。详见 [AI 女友指南](docs/guide/ai-girlfriend-demo.md)。
+- **AI 陪伴**：标题「通信」进入独立面对面房间，可按存档授权借用 L TALK 的文字模型。AI 设置统一放在游戏主页的「选项」→「AI 陪伴」。同档同一恋人的 L TALK、视频、语音、AI LOVE PLUS 和约会聊天按授权共享对话原文、历史轮数和上下文预算。可另外开启长期记忆和自主思考。她能在约会时提起心愿、建议用餐或下一站，也能在通话和见面时配合当前姿势做动作。详见 [AI 女友指南](docs/guide/ai-girlfriend-demo.md)。
 
 - **高清重绘资源**：游戏支持加载高清重绘资源，仓库内置了配套的 Studio 工具，可在本地配合 AI 或手绘自行重绘素材（详见 [Studio 说明](docs/guide/redraw-studio-guide.md)）。
 - **文本与汉化补丁**：支持标准 LayeredFS 补丁（`.zip` 或文件夹），在资源构建器中选择即可覆盖（目前仅测试过 [YuriYuriLove/NLPPCHN](https://github.com/YuriYuriLove/NLPPCHN) 汉化补丁）。
@@ -132,4 +132,5 @@
 
 - 感谢 `yseternal`、`codex`、`antigravity` 、`deepseek harness` 以及所有在 Issues 和 PR 中协助反馈的社区伙伴。
 - 感谢 [YuriYuriLove/NLPPCHN](https://github.com/YuriYuriLove/NLPPCHN) 汉化项目。
+- 感谢 biex 开发的 [小白X（LittleWhiteBox）](https://github.com/RT15548/LittleWhiteBox)。AI 陪伴的长期记忆设计借鉴了其中「剧情总结」整理往事、按话题召回的思路。
 - 原创代码遵循 **[MIT License](LICENSE)** 开源；第三方库与字体许可详见 [`licenses/README.md`](licenses/README.md) 与 [`licenses/THIRD_PARTY_LICENSES.txt`](licenses/THIRD_PARTY_LICENSES.txt)。

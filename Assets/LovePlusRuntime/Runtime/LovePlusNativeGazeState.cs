@@ -88,6 +88,14 @@ namespace LovePlus.Models
             Blink.Requested = true;
         }
 
+        // Override only the solver input. Script timers and direction updates keep
+        // running, and clearing the look reveals their current values immediately.
+        internal bool? DialogueLook;
+        internal bool LookAtCamera => DialogueLook ?? HeadEnabled;
+        internal bool LookTargetAvailable => DialogueLook ?? EyesTargetAvailable;
+        internal (int, int) LookMode => DialogueLook == true ? (18, 0) :
+            DialogueLook == false ? (BaseEyeMode, BaseEyeVariant) : EyeMode;
+
         public void SetHead(bool enabled, uint delay)
         {
             requestedHead = enabled;

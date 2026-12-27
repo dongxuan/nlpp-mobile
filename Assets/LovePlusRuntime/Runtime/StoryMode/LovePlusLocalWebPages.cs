@@ -20,6 +20,10 @@ namespace LovePlus.Scenario
             public int Area => raw[1];
             public int Icon => raw[2];
             public bool Hot => raw[5] != 0;
+            // Only programme rows have a current/preview flag. A news item's
+            // publication date cannot establish that an event runs on that day.
+            internal bool OnSchedule => Kind != 3 && raw[6] == 1;
+            internal int ProgrammeKey => Kind != 3 && U16(10) != 0 ? (Kind << 16) | U16(10) : -1;
             public int Month => raw[3];
             public int Day => raw[4];
             public string Title(LovePlusFriendMailTextCatalog text) => text.Resolve(U16(8),U16(10));

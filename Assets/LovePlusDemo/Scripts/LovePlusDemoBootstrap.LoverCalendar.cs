@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using LovePlus.Scenario;
 using UnityEngine;
 using UnityEngine.UI;
@@ -13,6 +14,7 @@ namespace LovePlus.Demo
         private LovePlusLoverCalendarMonth loverCalendarMonth;
         private RectTransform loverCalendarContent;
         private RectTransform loverCalendarDiary;
+        private ILookup<DateTime, string> loverCalendarPromises;
         private IReadOnlyList<LovePlusPhotoAlbumEntry> loverCalendarPhotos;
         private HashSet<DateTime> loverCalendarPhotoDates;
         private LovePlusPhotoViewer loverCalendarPhotoViewer;
@@ -59,6 +61,7 @@ namespace LovePlus.Demo
                 loverCalendarRoot = null;
                 loverCalendarContent = null;
                 loverCalendarDiary = null;
+                loverCalendarPromises = null;
                 loverCalendarPhotos = null;
                 loverCalendarPhotoDates = null;
             }
@@ -128,6 +131,8 @@ namespace LovePlus.Demo
             // The view's local origin is its top; its children use original
             // centered pane pivots with coordinates measured down from that top.
             var view = monthRoot.gameObject.AddComponent<LovePlusOriginalCalendarUi>();
+            loverCalendarPromises = ReadCompanionPromises();
+            if (loverCalendarPromises != null) view.HasPromise = loverCalendarPromises.Contains;
             view.Initialize(uiFont, loverCalendarMonth, storyModeSession.LoverCurrentDay.Date,
                 presentation.Resolve, RefreshLoverCalendarDiary,
                 HasPhotoOnDate,
@@ -173,11 +178,14 @@ namespace LovePlus.Demo
             var hasTravelReplay = HasTravelReplayOnDate(date);
             var hasActionRow = hasDiaryLock || hasPhotos || hasTravelReplay;
             var extraHeight = hasActionRow ? LoverCalendarActionRowHeight : 0f;
+            var hasPromises = loverCalendarPromises?.Contains(date.Date) == true;
+            var reminderSpace = hasPromises ? LovePlusPromiseMarkers.Height + 6f : 0f;
+            var diaryTop = LovePlusOriginalCalendarUi.Height + reminderSpace;
             loverCalendarRoot.GetComponent<LoverCalendarViewport>().SetHeights(
-                LovePlusOriginalCalendarUi.Height + diaryHeight + extraHeight,
-                LovePlusOriginalCalendarUi.Height + diaryBottom + extraHeight);
+                diaryTop + diaryHeight + extraHeight,
+                diaryTop + diaryBottom + extraHeight);
             loverCalendarDiary = LovePlusOriginalLayoutUi.Rect("Diary", content,
-                new Vector2(0, -LovePlusOriginalCalendarUi.Height), new Vector2(256, diaryHeight + extraHeight));
+                new Vector2(0, -diaryTop), new Vector2(256, diaryHeight + extraHeight));
             loverCalendarDiary.anchorMin = loverCalendarDiary.anchorMax = new Vector2(.5f, 1);
             loverCalendarDiary.pivot = new Vector2(.5f, 1);
             var diary = loverCalendarDiary;
@@ -190,6 +198,13 @@ namespace LovePlus.Demo
                     OpenLoverDiaryRecord(date, entry.SummaryIndex.Value);
                 }
             });
+            if (hasPromises)
+            {
+                var banner = LovePlusPromiseMarkers.Banner(diary, loverCalendarRoot.transform, uiFont,
+                    date, loverCalendarPromises[date.Date], today: false);
+                banner.anchorMin = banner.anchorMax = new Vector2(.5f, 1);
+                banner.anchoredPosition = new Vector2(0, reminderSpace * .5f);
+            }
             var actionButtonY = -diaryBottom - 16f;
             const float compactWidth = 52f;
             const float compactHeight = 20f;

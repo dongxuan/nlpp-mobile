@@ -177,20 +177,30 @@ namespace LovePlus.Demo
                     if (!CanConfigureAi()) return;
                     _ = ChangeAiClothAsync(null);
                 }),
-                ("清空当前女友记忆与发型偏好", () =>
-                {
-                    if (!CanConfigureAi()) return;
-                    aiMemory?.ClearGirl(aiGirl);
-                    aiDiagnostics?.Add("清空女友记忆", new { girl = aiGirl });
-                    if (aiHairOverride.HasValue || aiHairColorOverride.HasValue)
+                ("清空当前通信记录、记忆与发型偏好", () =>
+                    aiPanel.ShowOptions("清空这位女友的通信数据？", new (string, Action)[]
                     {
-                        var resetHair = new AiWardrobePlan(false, null, null, true, null, "初始发型", true, null, "初始发色");
-                        _ = ApplyManualAiWardrobePlanAsync(resetHair);
-                    }
-                    aiPanel.Append("系统", "（已清空 " + LovePlusAiContext.Names[aiGirl] + " 的持久记忆与发型偏好）");
-                })
+                        ("取消，保留记录", ShowAiRoutineAndMemoryMenu),
+                        ("确认清空，无法恢复", ClearAiRoom)
+                    }, ShowAiRoutineAndMemoryMenu))
             };
             aiPanel.ShowOptions("L+ 作息与沉浸设置", options, ShowAiConfiguration);
+        }
+
+        private void ClearAiRoom()
+        {
+            if (!CanConfigureAi()) return;
+            aiMemory.ClearGirl(aiGirl);
+            if (aiMemory.SaveFailed) { aiPanel.SetStatus("清空失败，请检查本机存储。"); return; }
+            aiConversation?.ClearHistory();
+            aiPanel.ResetConversation("已清空通信记录。");
+            aiDiagnostics?.Add("清空女友记忆", new { girl = aiGirl });
+            if (aiHairOverride.HasValue || aiHairColorOverride.HasValue)
+            {
+                var resetHair = new AiWardrobePlan(false, null, null, true, null, "初始发型", true, null, "初始发色");
+                _ = ApplyManualAiWardrobePlanAsync(resetHair);
+            }
+            aiPanel.Append("系统", "（已清空 " + LovePlusAiContext.Names[aiGirl] + " 的通信记录、记忆与发型偏好）");
         }
 
         private void ShowAiTimePresets()
@@ -568,9 +578,9 @@ namespace LovePlus.Demo
             if (needClothReload)
             {
                 if (aiClothOverride.HasValue)
-                    await scenarioFashionSession.ApplyClothAsync(aiClothOverride.Value, 0);
+                    await ApplyAiStandaloneClothAsync(aiClothOverride.Value);
                 else if (aiRoutineClothSelector.HasValue)
-                    await scenarioFashionSession.ApplyClothAsync(aiRoutineClothSelector.Value, 0);
+                    await ApplyAiStandaloneClothAsync(aiRoutineClothSelector.Value);
                 else
                     await scenarioFashionSession.ApplyFashionStateAsync(aiOriginalOutfit);
             }
@@ -607,9 +617,19 @@ namespace LovePlus.Demo
             if (plan.ChangeHair) parts.Add("发型：" + plan.TargetHairLabel);
             if (plan.ChangeHairColor) parts.Add("发色：" + plan.TargetHairColorLabel);
             var summary = "已换上 " + string.Join("，", parts);
-            aiMemory?.UpdateAppearanceMemory(aiGirl, aiHairOverride, aiHairColorOverride, CurrentAiOutfitLabel());
+            aiMemory?.UpdateAppearanceMemory(aiGirl, aiHairOverride, aiHairColorOverride, CurrentAiOutfitLabel(),
+                CurrentAiOutfitLabel() + " / " + CurrentAiHairLabel() + " / " + CurrentAiHairColorLabel());
             aiDiagnostics?.Add("装扮更新", new { summary, variant = scenarioFashionSession.CurrentVariantId });
             return summary;
+        }
+
+        private Task ApplyAiStandaloneClothAsync(uint selector)
+        {
+            // Direct outfits have no story item meshes. A previous date's glove
+            // selector would otherwise suppress the base hands after the glove is gone.
+            // ReplaceItems updates the renderer session only, without scheduling a reload.
+            scenarioFashionSession.ReplaceItems(Array.Empty<uint>());
+            return scenarioFashionSession.ApplyClothAsync(selector, 0);
         }
 
         private LovePlusFashionAppearanceState BuildEffectiveAiAppearanceState()
@@ -674,6 +694,8 @@ namespace LovePlus.Demo
             // Keep the AI conversation shot locked to upper-body close-up framing even during actions.
             cameraPresentation.SetAiActionFraming(false);
             aiMotionDuration = transient ? aiPerformance.Motion(aiGirl, selector).seconds : 0;
+            if (transient && videoMotions?.Seconds(selector) > 0)
+                aiMotionDuration = videoMotions.Seconds(selector);
             aiMotionExpires = 0;
             aiDiagnostics?.Add("动作控制", new { motion, selector, blend_ms = resolvedBlend, status = scenarioFashionSession.Status });
             return true;
@@ -690,7 +712,20 @@ namespace LovePlus.Demo
                 owner.ReleasePhase();
             if (now >= aiMotionExpires ||
                 (scenarioFashionSession.MotionElapsedSeconds > .18f && scenarioFashionSession.IsMotionComplete))
-                PlayAiMotion("idle", blendMs: 680u);
+            {
+                var next = videoNextMotion;
+                videoNextMotion = null;
+                if (next != null && aiRoomLink != null && VideoMotionAllowed(next) && PlayAiMotion(next, blendMs: 540u))
+                {
+                    aiMood.RecordMotion(next);
+                    AlpDiagnostic($"VIDEO_MOTION_SECOND action={next}");
+                }
+                else
+                {
+                    if (next != null) AlpDiagnostic("VIDEO_SECOND_SKIP unavailable");
+                    PlayAiMotion("idle", blendMs: 680u);
+                }
+            }
         }
 
         private bool SetAiExpression(string expression, string source, double holdSeconds = 0,
@@ -819,7 +854,7 @@ namespace LovePlus.Demo
             if ((step & 1) == 1 && presentation != null)
             {
                 var readingFocus = aiFocusEndsAt > 0 ||
-                                   (aiRoutine?.ActivityId == 16 && aiSceneId == LovePlusAiSceneCatalog.DefaultSceneId);
+                                   (aiRoutine?.ActivityId == 16 && (aiRoomLink != null || aiSceneId == LovePlusAiSceneCatalog.DefaultSceneId));
                 var glanceDir = readingFocus ? 4 : ((step % 4) < 2 ? 1 : 2);
                 presentation.SetEyesTowardCamera(false, 220);
                 presentation.SetEyeDirection(glanceDir);

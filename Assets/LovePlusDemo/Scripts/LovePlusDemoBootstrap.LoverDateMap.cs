@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using LovePlus.Scenario;
 
 namespace LovePlus.Demo
@@ -9,6 +10,30 @@ namespace LovePlus.Demo
         private LoverTownMapPicker scriptDestinationPicker;
         private LovePlusLoverDateRainyMapSelection scriptDestinationTask;
         private LovePlusLoverDateRainyMapSelection questDestinationMap;
+
+        internal static LovePlusDateStops DateStops(IEnumerable<string> notes, ScenarioGameState state, int girl, int? kind,
+            bool proactive, bool allowWishes = false)
+        {
+            var map = new LovePlusLoverTownMap(state);
+            var names = LovePlusFriendMailTextCatalog.LoadFromResources();
+            var places = new List<LovePlusCompanionWorld.Place>();
+            foreach (var entry in LovePlusLoverAppointmentCatalog.Entries)
+            {
+                var spot = entry.Spot;
+                var row = map.OpenArea(entry.Area).FirstOrDefault(r => r.Spot == spot);
+                if (row == null) continue;
+                var place = new LovePlusCompanionWorld.Place { spot = spot, accessible = row.Level > 0,
+                    name = CompanionText(names.Resolve(0x301, row.NameIndex), 36) };
+                if (proactive && kind is int type && (uint)type < 4)
+                {
+                    place.favorite = entry.Preference(girl, type) == 2;
+                    place.avoid = !LovePlusLoverDateDestinationRules.LikesSpotWithoutMapOverrides(spot, (uint)girl, type);
+                }
+                places.Add(place);
+            }
+            var stops = new LovePlusDateStops(notes ?? Array.Empty<string>(), places, proactive);
+            return stops.HasGoals || allowWishes ? stops : null;
+        }
 
         private void ConfigureQuestDestinationMap(NativeCommandRegistry commands, ScenarioRuntime runtime,
             byte replay, Action validateOwner)
@@ -50,6 +75,12 @@ namespace LovePlus.Demo
             scriptDestinationPicker = picker;
             loverTownMap = new LovePlusLoverTownMap(runtime.GameState);
             loverTownMapText = LovePlusFriendMailTextCatalog.LoadFromResources();
+            if (menu.Mode == 5 && loverDateFreeTimePanel?.Meal is LovePlusDateMeal meal)
+                OptionalFact(() => picker.MealSuggestions = meal.SuggestedSpots(TownMapRows(menu.Area),
+                    area => loverTownMapText.Resolve(0x300, area + 2),
+                    index => loverTownMapText.Resolve(0x301, index)));
+            if (!menu.IsQuestMap && menu.Mode is 4 or 6 && loverDateFreeTimePanel?.Stops is LovePlusDateStops stops)
+                picker.Pins = stops.Pins(picker.Prices.Keys, menu.Mode == 4);
             void Retire()
             {
                 // A late callback may only close its own map. Confirmation
@@ -62,6 +93,7 @@ namespace LovePlus.Demo
             // The script can keep its screen faded while waiting for124.
             //Build this task's fullscreen surface immediately above that fade.
             BuildLoverTownMapViewport(picker.InitialArea);
+            if (!menu.IsQuestMap && menu.Mode == 4 && Current()) loverDateFreeTimePanel?.Stops?.OpenMap(picker.Prices.Keys);
         }
 
         private void StopLoverDateDestinationMap()

@@ -22,6 +22,9 @@ namespace LovePlus.Demo
             public readonly uint? ScriptMapMode;
             public readonly uint? ScriptMapWeather;
             public bool HideCosts;
+            public HashSet<int> MealSuggestions;
+            public Dictionary<int, string> Pins;
+            public string AreaPin(int area) => Pins?.Where(p => p.Key / 100 == area).Select(p => p.Value).FirstOrDefault();
 
             public LoverTownMapPicker(DateTime time, ScenarioGameState state, Dictionary<int, int> prices,
                 Func<bool> isCurrent, Action cancel, Action<int> confirm, LovePlusLoverInvitationTransaction invitation = null,
@@ -107,7 +110,18 @@ namespace LovePlus.Demo
                 close, spot => finish(() => transaction.SelectSpot(spot)), transaction, reviewedSpot);
             loverTownMap = new LovePlusLoverTownMap(state);
             loverTownMapText = LovePlusFriendMailTextCatalog.LoadFromResources();
+            if (!review && !transaction.IsSkip && !transaction.IsMeeting)
+                OptionalFact(() =>
+                {
+                    var notes = ReadCompanionPromises()?[date.Date];
+                    if (notes != null)
+                        loverInvitationMapPicker.Pins = DateStops(notes, state, persistentSession.Progression.LoverMode.GirlId,
+                            null, false)?.Pins(prices.Keys);
+                });
             var area = reviewedSpot >= 0 ? reviewedSpot.Value / 100 : loverInvitationMapPicker.InitialArea;
+            var suggestion = CompanionProposalFor(transaction);
+            if (!review && suggestion != null && date.Date == suggestion.when.Date &&
+                prices.ContainsKey(suggestion.spot)) area = LovePlusLoverAppointmentCatalog.Find(suggestion.spot).Area;
             // A replacement selector can borrow the running cover. Its old
             // transition callback no longer owns the map and must do nothing.
             if (townMapTransition?.IsRunning == true) BuildLoverTownMapViewport(area);

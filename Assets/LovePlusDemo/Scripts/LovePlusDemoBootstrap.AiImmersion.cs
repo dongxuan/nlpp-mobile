@@ -34,7 +34,8 @@ namespace LovePlus.Demo
         private int aiTouchStreak;
         private bool aiInActivityGazePose;
 
-        private LovePlusAiSceneSpot CurrentAiSceneSpot => LovePlusAiSceneCatalog.FindById(aiSceneId);
+        private LovePlusAiSceneSpot CurrentAiSceneSpot => IsOutdoorVideoCall
+            ? LovePlusAiSceneCatalog.VideoOutdoors : LovePlusAiSceneCatalog.FindById(aiSceneId);
 
         private string CurrentAiTopScheduleBadge
         {
@@ -515,6 +516,7 @@ namespace LovePlus.Demo
 
             if (capture.Kind == LovePlusAiVoiceCaptureOutcomeKind.BlowDetected)
             {
+                if (aiRoomLink != null) { aiPanel.SetStatus("没有听清，请再说一次"); return; }
                 aiDiagnostics?.Add("麦克风吹气触发", new { duration = Math.Round(capture.DurationSeconds, 2) });
                 SetAiExpression("face_039", "吹气害羞", 2.6, 0.92f, 240f, useAfterglow: true);
                 if (!PlayAiMotion("motion_0594", blendMs: 360u))

@@ -88,7 +88,7 @@ namespace LovePlus.Models
             FaceBlendProgress = State.Blink.Weight;
             var local = matrices.Local(head);
             if (State.Solver.SolveHead(LovePlus.Scenario.LovePlusNativeMotionTiming.ClampAnimationStep(seconds) * 1000f,
-                State.HeadEnabled ? NativeTarget(HeadTargetWorld) : null, Native(transform.localToWorldMatrix), BoneWorld(neck), local,
+                State.LookAtCamera ? NativeTarget(HeadTargetWorld) : null, Native(transform.localToWorldMatrix), BoneWorld(neck), local,
                 BoneWorld(face).GetColumn(3), out var result))
             {
                 matrices.SetLocal(head, result);
@@ -97,7 +97,7 @@ namespace LovePlus.Models
         public void SampleEyes(float seconds)
         {
             if (!IsBound || State == null) return;
-            var mode = State.EyeMode;
+            var mode = State.LookMode;
             // Snapshot all inputs before writing either eye, just as the old
             // arrays did. Never share scratch buffers between gaze owners.
             for (var index = 0; index < eyes.Length; index++)
@@ -107,7 +107,7 @@ namespace LovePlus.Models
                 eyeParentWorld[index] = BoneWorld(eyes[index].parent);
             }
             State.Solver.SolveEyesInto(LovePlus.Scenario.LovePlusNativeMotionTiming.ClampAnimationStep(seconds) * 1000f,
-                mode.Item1, mode.Item2, State.EyesTargetAvailable ? NativeTarget(EyeTargetWorld) : null, Native(transform.localToWorldMatrix),
+                mode.Item1, mode.Item2, State.LookTargetAvailable ? NativeTarget(EyeTargetWorld) : null, Native(transform.localToWorldMatrix),
                 BoneWorld(head), eyeLocal, eyeWorld, eyeParentWorld, bindLocal, solvedEyes, FaceBlendProgress);
             State.Solver.ApplyEyeSway(LovePlus.Scenario.LovePlusNativeMotionTiming.ClampAnimationStep(seconds) * 1000f,
                 solvedEyes, State.ProcessRandomUnit);

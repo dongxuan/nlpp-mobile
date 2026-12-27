@@ -19,5 +19,8 @@
 ## 社区致谢
 - [YuriYuriLove](https://github.com/YuriYuriLove/NLPPCHN) — 3DS 汉化补丁社区支持
 
+## 长期记忆设计灵感
+- [biex（小白X · LittleWhiteBox）](https://github.com/RT15548/LittleWhiteBox) — 小白X 的「剧情总结」启发了 AI 陪伴整理旧对话、按话题回忆往事的设计。
+
 ## AI 协作与工程辅助
 - codex、gemini

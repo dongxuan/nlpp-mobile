@@ -137,6 +137,13 @@ namespace LovePlus.Demo
             EnsureLoverRoomShell();
             loverNativeMailUi.BindSession(persistentSession);
             loverNativeMailRoot.SetActive(true);
+            loverNativeMailUi.CompanionMail = null;
+            if (companionOptions != null && (companionOptions.Online || companionOptions.Record) && CanUseCompanion(persistentSession))
+            {
+                CompanionDaily();
+                loverNativeMailUi.CompanionUnread = PhoneUnread;
+                loverNativeMailUi.CompanionMail = OpenCompanionMail;
+            }
             loverNativeMailUi.ShowFromRoom();
         }
 

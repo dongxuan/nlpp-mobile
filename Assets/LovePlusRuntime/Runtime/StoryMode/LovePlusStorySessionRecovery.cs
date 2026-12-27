@@ -210,9 +210,10 @@ namespace LovePlus.Scenario
             {
                 setBitFlag = LovePlusStorySessionRecovery.FriendFirstReminderFlag(review.SceneGirl);
             }
-            store.WriteStorySessionRecovery(slot, Revision, review.Before, review.Next, setBitFlag, ScenarioState);
+            var updated = store.WriteStorySessionRecovery(slot, Revision, review.Before, review.Next, setBitFlag, ScenarioState);
             if (setBitFlag.HasValue) ScenarioState.WriteBitFlag(setBitFlag.Value, 1);
             storySessionRecovery = review.Next;
+            LocalContentId = updated;
         }
 
         public LovePlusSaveDocument SaveAndEndStorySession(Func<LovePlusSaveDocument> save)
@@ -233,12 +234,17 @@ namespace LovePlus.Scenario
 
     public sealed partial class LovePlusJsonSaveStore
     {
-        internal void WriteStorySessionRecovery(string slot, long revision,
+        // Entry rewrites the primary without rotating the backup or committing
+        // any live gameplay. Carry only the exact disk snapshot across it.
+        internal Action<string, int, string, string> RecoveryRewritten;
+
+        internal string WriteStorySessionRecovery(string slot, long revision,
             LovePlusStorySessionRecovery before, LovePlusStorySessionRecovery recovery,
             uint? friendReminderBitFlag = null, ScenarioGameState liveState = null)
         {
             if (!IsStorySlot(slot)) throw new InvalidOperationException("Story recovery requires a story slot.");
-            var document = Load(slot);
+            if (!TryLoad(slot, out var document)) throw new FileNotFoundException("Story slot is unavailable.");
+            var previous = document.localContentId;
             if (document.revision != revision ||
                 !(before?.IsSameAs(document.story_session_recovery) ?? document.story_session_recovery == null))
                 throw new IOException("The selected story slot changed before entry.");
@@ -257,6 +263,10 @@ namespace LovePlus.Scenario
             // Only metadata changed. Keep the preceding gameplay backup and
             // the last-saved title selection exactly where they were.
             SaveCore(slot, document, updateTitleSelection: false, rotateBackup: false);
+            var next = document.localContentId;
+            if (previous != null && next != null && previous != next && recovery.NativeGirl is int girl)
+                RecoveryRewritten?.Invoke(slot, girl, previous, next);
+            return next;
         }
     }
 }

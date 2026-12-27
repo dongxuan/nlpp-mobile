@@ -42,7 +42,7 @@ namespace LovePlus.Demo.Editor
             if (EditorApplication.isPlaying)
                 throw new InvalidOperationException("Date map wait is asynchronous; an existing Play Mode runner must drive RunWithHost(host) once per frame.");
             previousRoot = Environment.GetEnvironmentVariable("LOVEPLUS_DEMO_SAVE_ROOT");
-            var output = Path.GetFullPath("build/date-map-wait-" + DateTime.UtcNow.ToString("yyyyMMdd-HHmmss"));
+            var output = Path.GetFullPath("Builds/tmp/date-map-wait-" + DateTime.UtcNow.ToString("yyyyMMdd-HHmmss"));
             Directory.CreateDirectory(output);
             Environment.SetEnvironmentVariable("LOVEPLUS_DEMO_SAVE_ROOT", Path.Combine(output, "saves"));
             oldOptionsEnabled = EditorSettings.enterPlayModeOptionsEnabled;
@@ -79,10 +79,12 @@ namespace LovePlus.Demo.Editor
                 if (lastFrame == Time.frameCount) return;
                 lastFrame = Time.frameCount;
                 standaloneHost ??= UnityEngine.Object.FindObjectOfType<LovePlusDemoBootstrap>();
-                if (standaloneHost == null || !Get<bool>(standaloneHost, "demoInitialized") ||
-                    Get<LovePlusStartupSequenceController>(standaloneHost, "startupSequence").Phase != LovePlusStartupPhase.Hidden) return;
+                // Only wait for startup once. The map transition can legitimately
+                // show a loading overlay while the active case needs to advance.
                 if (standalone == null)
                 {
+                    if (standaloneHost == null || !Get<bool>(standaloneHost, "demoInitialized") ||
+                        Get<LovePlusStartupSequenceController>(standaloneHost, "startupSequence").Phase != LovePlusStartupPhase.Hidden) return;
                     inputTarget = new RenderTexture(720, 1592, 24);
                     inputCamera = new GameObject("Date map wait input camera", typeof(Camera));
                     var camera = inputCamera.GetComponent<Camera>(); camera.enabled = false;
@@ -126,6 +128,12 @@ namespace LovePlus.Demo.Editor
                 .GetProperty("AllPresentationBarrier", Private).GetValue(host);
             var oldLoading = Get<bool>(dynamicBackground, "loading");
             var previousWords = Get<LovePlusLoverDateTextScope>(host, "loverDateText");
+            var previousMenu = Get<LovePlusLoverFreeTimePanel>(host, "loverDateFreeTimePanel");
+            using var free = new LovePlusLoverFreeTimePanel(Get<RectTransform>(host, "safeAreaRoot"), Get<Font>(host, "uiFont"), _ => "fixture")
+                { Meal = LovePlusDateMeal.Find(new[] { "约好一起吃汉堡" }) };
+            free.Stops = new LovePlusDateStops(new[] { "看电影" }, new[] {
+                new LovePlusCompanionWorld.Place { name = "电影院", spot = 3 } }, true);
+            Set(host, "loverDateFreeTimePanel", free);
             try
             {
                 var profile = new LovePlusDialogueProfile("試験", "太郎", "太郎", "太郎", "私", "愛花", "愛花", "寧々", "凛子");
@@ -181,6 +189,7 @@ namespace LovePlus.Demo.Editor
                 Call(host, "HideLoverDateMenu");
                 Set(dynamicBackground, "loading", oldLoading);
                 Set(host, "loverDateText", previousWords);
+                Set(host, "loverDateFreeTimePanel", previousMenu);
                 Set(host, "scenarioDriver", originalDriver);
                 UnityEngine.Object.Destroy(fixtureDriverObject);
             }
@@ -269,6 +278,10 @@ namespace LovePlus.Demo.Editor
             if (prefix == 0 && inputFirst) Capture?.Invoke(name + "-opened");
             if (expectedArea < 0)
             {
+                var overview = Get<GameObject>(host, "loverDateMenu");
+                var zone = Find(overview, "Town Map Area 0");
+                var marked = zone != null && zone.transform.Find("Destination lead") != null;
+                Need(marked == (!quest && menu.Candidates.Any(c => c.Spot == 3)), "destination area pin");
                 var openArea = Click(host, "Town Map Area " + area);
                 try { while (openArea.MoveNext()) yield return null; }
                 finally { (openArea as IDisposable)?.Dispose(); }
@@ -279,6 +292,14 @@ namespace LovePlus.Demo.Editor
             var page = Get<GameObject>(host, "loverDateMenu");
             var button = Find(page, (quest ? "Quest Map Choice " : "Date Map Choice ") + selected);
             Need(button != null, "Actual region omitted the original destination " + selected);
+            var pins = page.GetComponentsInChildren<Text>(true).Where(t => t.name == "Destination lead").ToArray();
+            Need(mode is 4 or 6 && area == 0 && menu.Candidates.Any(c => c.Spot == 3)
+                ? pins.Length == 1 && pins[0].text == "约定" && !pins[0].raycastTarget &&
+                    pins[0].GetComponentInParent<Button>().name == "Date Map Choice 3" : pins.Length == 0, "destination pin scope");
+            var hints = page.GetComponentsInChildren<Text>(true).Where(t => t.name == "Restaurant lead").ToArray();
+            Need(mode == 5 ? hints.Length == 1 && !hints[0].raycastTarget &&
+                hints[0].GetComponentInParent<Button>().transform.Find("Label").GetComponent<Text>().text.Contains("快餐")
+                : hints.Length == 0, "meal suggestion on wrong map or place");
             Action choose = button.onClick.Invoke;
             Need(menu.IsPending && barrier.OwnsScopedWait(runtime, wait) && page.activeSelf,
                 "Map failed to open its actual input page.");

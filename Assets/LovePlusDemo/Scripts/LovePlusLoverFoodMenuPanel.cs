@@ -18,6 +18,8 @@ namespace LovePlus.Demo
         private readonly Func<int, string> label, description;
         private readonly Func<int, int> price;
         private readonly Func<int, bool> enabled, choose;
+        private readonly Func<string, bool> highlight;
+        private readonly bool suggestion;
         private readonly Func<int> balance;
         private readonly Action cancel;
         private readonly List<LovePlusOptionMenuItem> rows = new List<LovePlusOptionMenuItem>();
@@ -35,7 +37,7 @@ namespace LovePlus.Demo
         public LovePlusLoverFoodMenuPanel(Transform parent, Font font, IReadOnlyList<int> candidates,
             Func<int, string> label, Func<int, int> price, Func<int, bool> enabled,
             Func<int, bool> choose, Func<int> balance, Func<int, string> description = null, int category = 0,
-            Action cancel = null)
+            Action cancel = null, Func<string, bool> highlight = null, bool suggestion = false)
         {
             if (parent == null) throw new ArgumentNullException(nameof(parent));
             this.font = font ?? throw new ArgumentNullException(nameof(font));
@@ -47,6 +49,8 @@ namespace LovePlus.Demo
             this.choose = choose ?? throw new ArgumentNullException(nameof(choose));
             this.balance = balance ?? throw new ArgumentNullException(nameof(balance));
             this.cancel = cancel;
+            this.highlight = highlight;
+            this.suggestion = suggestion;
             Root = new GameObject("Lover Food Menu", typeof(RectTransform), typeof(Image));
             Root.transform.SetParent(parent, false);
             var root = (RectTransform)Root.transform;
@@ -77,13 +81,14 @@ namespace LovePlus.Demo
             for (var i = 0; i < candidates.Count; i++)
             {
                 var food = candidates[i];
+                var available = enabled(food);
                 var row = LovePlusOptionMenuItem.CreateMail(scroll.content, font, "Food Menu Item " + food,
-                    label(food), Vector2.zero, () => Select(food), width: 260, alignment: TextAnchor.MiddleCenter);
+                    RowTitle(food, available), Vector2.zero, () => Select(food), width: 260, alignment: TextAnchor.MiddleCenter);
                 row.transform.localScale = Vector3.one;
                 var rect = (RectTransform)row.transform;
                 rect.anchorMin = rect.anchorMax = new Vector2(.5f, 1); rect.pivot = new Vector2(.5f, 1);
                 rect.anchoredPosition = new Vector2(0, -1 - i * MenuStep);
-                row.interactable = enabled(food); rows.Add(row);
+                row.interactable = available; rows.Add(row);
             }
             balanceFrame = LovePlusWindowFrame.Create(Root.transform, "Food Balance Window",
                 LovePlusWindowStyle.TelephonePlus, Vector2.zero, new Vector2(232, 28));
@@ -120,6 +125,12 @@ namespace LovePlus.Demo
             return image.rectTransform;
         }
 
+        string RowTitle(int food, bool available)
+        {
+            var name = label(food);
+            return available && highlight?.Invoke(name) == true ? (suggestion ? "【她想吃】" : "【约】") + name : name;
+        }
+
         private void Select(int food)
         {
             if (closed || Root == null || !Root.activeInHierarchy || !enabled(food)) return;
@@ -142,7 +153,12 @@ namespace LovePlus.Demo
             else if (!closed)
             {
                 balanceText.text = balance().ToString(); accept.interactable = enabled(selected.Value);
-                for (var i = 0; i < rows.Count; i++) rows[i].interactable = enabled(candidates[i]);
+                for (var i = 0; i < rows.Count; i++)
+                {
+                    var available = enabled(candidates[i]);
+                    rows[i].interactable = available;
+                    if (highlight != null) rows[i].Label.text = RowTitle(candidates[i], available);
+                }
             }
         }
 

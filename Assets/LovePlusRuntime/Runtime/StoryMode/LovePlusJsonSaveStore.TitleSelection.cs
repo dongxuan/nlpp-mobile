@@ -17,7 +17,7 @@ namespace LovePlus.Scenario
 
         private string TitleSelectionPath => Path.Combine(rootDirectory, "common-title-selection.json");
 
-        private static bool IsStorySlot(string slot)
+        internal static bool IsStorySlot(string slot)
         {
             for (var index = 1; index <= StorySlotCount; index++)
                 if (slot == $"save{index:00}") return true;

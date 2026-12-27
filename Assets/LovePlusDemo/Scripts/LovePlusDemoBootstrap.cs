@@ -1462,6 +1462,14 @@ namespace LovePlus.Demo
                 var placement = new Vector3(side, height, 0f);
                 if (scenarioActorRoot.localPosition != placement) scenarioActorRoot.localPosition = placement;
             }
+            TickMemory();
+            if (TickMeeting() || TickVideoInvite()) return;
+            if (aiRoomLink == null) TickPhone();
+            if (companionPanel != null && companionPanel.isActiveAndEnabled)
+            {
+                if (LovePlusNavigationInput.BackPressed) companionPanel.Back();
+                return;
+            }
             standaloneLplusTable?.Tick();
             if (!demoInitialized)
             {
@@ -1658,6 +1666,7 @@ namespace LovePlus.Demo
             friendModeDebugTracker.Reset();
             gameSettings = LovePlusGameSettingsStore.Load();
             var saveRoot = Path.Combine(Application.persistentDataPath, "LovePlusSaves");
+            bool companionRestored = false;
 #if UNITY_ANDROID && !UNITY_EDITOR
             if (Debug.isDebugBuild)
             {
@@ -1693,7 +1702,7 @@ namespace LovePlus.Demo
             {
                 try
                 {
-                    LovePlusLocalBackup.Activate(saveRoot);
+                    companionRestored = LovePlusLocalBackup.Activate(saveRoot);
                 }
                 catch (Exception error)
                 {
@@ -1705,6 +1714,8 @@ namespace LovePlus.Demo
             gallerySaveRoot = saveRoot;
             ObserveCapsuleBootSource(saveRoot);
             saveStore = new LovePlusJsonSaveStore(saveRoot);
+            if (saveRoot == Path.Combine(Application.persistentDataPath, "LovePlusSaves") && !profilePreviewOnly)
+                ConfigureCompanion(companionRestored);
             // Seed at process startup, but this initial read is a title
             // preview. Its pending retry must not rewind the stream before the
             // player has actually chosen a file (possibly DATA02).
@@ -3654,6 +3665,7 @@ namespace LovePlus.Demo
 
         private void ClearScreensForTitle()
         {
+            DiscardCompanionMemory();
             CancelTitleSettingsTransition();
             loverScriptStatus?.HideImmediately();
             if (friendProgressPanel != null) friendProgressPanel.Hide();
@@ -7917,6 +7929,8 @@ namespace LovePlus.Demo
 
         private void StopOriginalScenarioCore(bool preserveScheduledExecution, bool preserveLoverDate)
         {
+            EndMeeting();
+            DismissVideoInvite();
             StopAiGirlfriend();
             if (capsulePlayback != null && !capsuleStopping &&
                 !FinishCapsulePlayback(LovePlusCapsulePlaybackSession.ExitKind.StartStop, returnToList: false))
@@ -15631,6 +15645,10 @@ namespace LovePlus.Demo
 
         private void OnDestroy()
         {
+            StopMemoryWork();
+            phone?.Interrupt("已经退出。");
+            EndMeeting();
+            DismissVideoInvite();
             StopAiGirlfriend();
             FinishWeatherDebugTest(showMenu: false);
             DisposeStandaloneLplusTable();
@@ -15685,7 +15703,22 @@ namespace LovePlus.Demo
 
         private void OnApplicationPause(bool paused)
         {
+            // Opt-in only: leave the single posted request to the Android transport. No new
+            // requests are started while paused. A suspended Unity loop collects the result on resume.
+            if (paused && runningPolicy?.FinishOnPause != true) StopMemoryWork();
+            if (!paused)
+            {
+                nextMemoryCheck = 0;
+            }
             applicationPaused = paused;
+            if (paused)
+            {
+                DismissVideoInvite();
+                EndMeeting();
+                if (aiRoomLink != null) { CancelAiTurn(); videoOwner = null; }
+            }
+            if (paused) phone?.Interrupt("游戏进入后台，未自动重发。");
+            if (paused && companionPanel != null) companionPanel.Interrupt();
             AudioListener.pause = paused;
             audioPresentation?.SetApplicationPaused(paused);
             if (dialogueAudioSource != null)

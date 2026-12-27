@@ -155,6 +155,8 @@ namespace LovePlus.Demo
                     ()=>persistentSession.Progression.FriendMode.Communications.UnreadCount>0,
                     ()=>IsLoverIncomingTelephoneRinging);
                 lplusHomeSession=CreateLplusHomeSession();
+                alpOffered = false;
+                OfferMeeting(lplusHomePanel.Root, false);
                 RefreshScenarioChromeVisibility();
                 fashionPresentation.SelectScriptItemMaskOwner(EnsureHomeScenePresentation().FashionManagerOwner);
                 BindLplusConversation(lplusHomeSession);
@@ -193,10 +195,21 @@ namespace LovePlus.Demo
             var session=lplusHomeSession;
             while(ReferenceEquals(session,lplusHomeSession))
             {
+                if (meetingPanel != null && meetingChannel == "爱相随") { yield return null; continue; }
                 Exception failure=null;
                 try
                 {
                     session.Tick(Mathf.Min(Time.unscaledDeltaTime, 1f / 15f)); TickLplusActivityMotion(); lplusHomePanel.Refresh(session);
+                    if (lplusChatButton != null) lplusChatButton.SetActive(session.CanExit && session.Current.Mode == 0 &&
+                        lplusEntryRevealed && lplusPendingScript == null && lplusToolsPanel?.Root?.activeSelf != true);
+                    if (!alpOffered && lplusChatButton != null && lplusChatButton.activeInHierarchy &&
+                        scenarioFashionSession?.HasVisiblePublishedAppearance == true && !scenarioFashionSession.IsAppearanceLoading &&
+                        !scenarioFashionSession.IsMotionStartPending && !applicationPaused && Application.isFocused)
+                    {
+                        alpOffered = true;
+                        if (companionOptions.AlpAuto.Count > 0 && FormalLink(companionOptions.AlpAuto) != null)
+                            lplusChatButton.GetComponent<LovePlusTexturedButton>().onClick.Invoke();
+                    }
                     var idleInteractive = (session.CanTouchKeywords && lplusHomePanel.HasReplyBubbles) ||
                         ((session.CanExit || session.CanEndConversation || session.CanOpenTools) &&
                          scenarioDriver?.Runtime?.Status is not (ScenarioRuntimeStatus.Running or ScenarioRuntimeStatus.Suspended));
@@ -220,6 +233,8 @@ namespace LovePlus.Demo
         {
             if(lplusHomeStopping)return;
             lplusHomeStopping=true;
+            if (meetingChannel == "爱相随") EndMeeting();
+            lplusChatButton = null;
             var framing=lplusActivityFraming;lplusActivityFraming=null;
             try
             {
@@ -413,11 +428,12 @@ namespace LovePlus.Demo
             if (IsCurrentLplusScript(pending)) lplusScriptCoroutine = null;
         }
 
-        private LovePlusLplusTimetable BuildLplusTimetable(DateTime at)
+        private LovePlusLplusTimetable BuildLplusTimetable(DateTime at) => MakeTimetable(at, lplusCalendar);
+        private LovePlusLplusTimetable MakeTimetable(DateTime at, LovePlusLoverCalendar calendar)
         {
             bool Day(int query)
-            { if(!lplusCalendar.TryIsDay(at,query,out var value))throw new NotSupportedException("L+ calendar condition unavailable: "+query);return value; }
-            var school=false;var day=storyModeSession.LoverCurrentDay;
+            { if(!calendar.TryIsDay(at,query,out var value))throw new NotSupportedException("L+ calendar condition unavailable: "+query);return value; }
+            var school=false;var day=storyModeSession?.LoverCurrentDay;
             if(day!=null && day.Date==at.Date)
                 for(var slot=0;slot<4;slot++)school|=day.Category(slot)==12+persistentSession.Progression.LoverMode.GirlId;
             var kind=LovePlusLplusTimetable.ResolveDayKind(at,Day,school);

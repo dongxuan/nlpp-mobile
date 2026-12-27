@@ -80,7 +80,10 @@ namespace LovePlus.Demo
                 loverPlanActionPoints = new LovePlusMyroomListStyle.ActionPoints(previewRoot, uiFont, new Vector2(0, 5f), fontSize: 12);
                 loverScheduleStatus = LovePlusMyroomListStyle.Label(previewRoot, uiFont, "Plan Status", "",
                     new Vector2(0, -10f), new Vector2(ScheduleRowWidth, 16f), 10, Ink);
-                loverScheduleRoot.AddComponent<LoverScheduleLayout>().Initialize(rows, previewRoot);
+                var day = storyModeSession.LoverCurrentDay.Date;
+                var reminder = LovePlusPromiseMarkers.Banner(page, page, uiFont, day,
+                    ReadCompanionPromises()?[day], today: true);
+                loverScheduleRoot.AddComponent<LoverScheduleLayout>().Initialize(rows, previewRoot, reminder);
                 CreateScheduleFooterButton(page, "Cancel", false, () =>
                 {
                     PlayUiSoundEffect(0x0100031bu);
@@ -197,10 +200,11 @@ namespace LovePlus.Demo
         private sealed class LoverScheduleLayout : MonoBehaviour
         {
             private RectTransform[] rows;
-            private RectTransform preview;
+            private RectTransform preview, reminder;
 
-            public void Initialize(RectTransform[] scheduleRows, RectTransform activePreview)
+            public void Initialize(RectTransform[] scheduleRows, RectTransform activePreview, RectTransform promise = null)
             {
+                reminder = promise;
                 rows = scheduleRows;
                 preview = activePreview;
                 OnRectTransformDimensionsChange();
@@ -218,13 +222,16 @@ namespace LovePlus.Demo
                 const float rowStep = ScheduleRowHeight + ScheduleRowGap;
                 var bodyHeight = (rows.Length - 1) * rowStep + ScheduleRowHeight +
                     LoverScheduleSectionGap + LoverSchedulePreviewHeight;
-                var scale = Mathf.Clamp01((height - topInset - bottomInset) / bodyHeight);
+                var extra = reminder == null ? 0f : LovePlusPromiseMarkers.Height + LoverScheduleSectionGap;
+                var scale = Mathf.Clamp01((height - topInset - bottomInset) / (bodyHeight + extra));
                 var center = -height * 0.5f + bottomInset + bodyHeight * scale * 0.5f;
                 for (var slot = 0; slot < rows.Length; slot++)
                 {
                     Position(rows[slot], bodyHeight * 0.5f - ScheduleRowHeight * 0.5f - slot * rowStep);
                 }
                 Position(preview, (LoverSchedulePreviewHeight - bodyHeight) * 0.5f);
+                if (reminder != null)
+                    Position(reminder, (bodyHeight + LovePlusPromiseMarkers.Height) * .5f + LoverScheduleSectionGap);
 
                 void Position(RectTransform part, float offset)
                 {

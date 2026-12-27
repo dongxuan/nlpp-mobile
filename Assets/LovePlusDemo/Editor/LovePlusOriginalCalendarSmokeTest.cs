@@ -401,7 +401,7 @@ namespace LovePlus.Demo.Editor
             finally { UnityEngine.Object.DestroyImmediate(holder); UnityEngine.Object.DestroyImmediate(canvasRoot); }
         }
         private static Font Font() => LovePlusResources.Load<Font>("LovePlusDemo/Fonts/NotoSansCJKjp-Regular");
-        private static void Capture(Canvas canvas, int width, int height, string name)
+        internal static void Capture(Canvas canvas, int width, int height, string name, string directory = null)
         {
             var cameraRoot = new GameObject("Calendar capture camera");
             var camera = cameraRoot.AddComponent<Camera>();
@@ -416,7 +416,7 @@ namespace LovePlus.Demo.Editor
                 camera.targetTexture = target; canvas.worldCamera = camera;
                 Canvas.ForceUpdateCanvases(); camera.Render(); RenderTexture.active = target;
                 capture.ReadPixels(new Rect(0, 0, target.width, target.height), 0, 0); capture.Apply();
-                File.WriteAllBytes(Path.Combine(Output, name + ".png"), capture.EncodeToPNG());
+                File.WriteAllBytes(Path.Combine(directory ?? Output, name + ".png"), capture.EncodeToPNG());
             }
             finally
             {

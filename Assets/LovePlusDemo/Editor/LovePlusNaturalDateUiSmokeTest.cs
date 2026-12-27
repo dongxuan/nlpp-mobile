@@ -100,7 +100,23 @@ namespace LovePlus.Demo.Editor
             LovePlus.Scenario.Editor.ScenarioTouchSmokeTest.RunFromCommandLine();
             LovePlus.Scenario.Editor.LoverDateLunchBoxMapSmokeTest.RunFromCommandLine();
             LovePlus.Scenario.Editor.LoverFoodMenuSmokeTest.RunFromCommandLine();
+            RunDateRoute(false);
+        }
+
+        public static void RunDialogueFromCommandLine() => RunDateRoute(true);
+
+        static void RunDateRoute(bool dialogue)
+        {
             LoverMonthlyAnniversaryUiSmokeTest.Reset();
+            dateMotionProof = dialogue;
+            checkStop = dialogue && Environment.GetCommandLineArgs().Contains("-dateStopSmoke");
+            stopClicked = false;
+            stopDeadline = 0;
+            checkOpening = dialogue && Environment.GetCommandLineArgs().Contains("-dateOpeningSmoke");
+            openingDeadline = 0;
+            checkHomeChat = checkOpening || (dialogue && Environment.GetCommandLineArgs().Contains("-dateHomeChatSmoke"));
+            homeChat = 0;
+            dateBeat = 0;
             ResetObentoVisibility();
             ResetReportedDateUi();
             ResetPreparationUiProof();
@@ -181,7 +197,7 @@ namespace LovePlus.Demo.Editor
             ResetAppointmentHelpProof();
             phoneTimeHoldStarted = 0;
             var dateInput = Environment.GetEnvironmentVariable("LOVEPLUS_NATURAL_DATE_DATE");
-            fixtureAppointment = DateTime.Now.Date.AddHours(12);
+            fixtureAppointment = dateMotionProof ? new DateTime(2026, 6, 14, 12, 0, 0) : DateTime.Now.Date.AddHours(12);
             if (!string.IsNullOrWhiteSpace(dateInput))
             {
                 var formats = new[] { "yyyy-MM-dd", "yyyy-MM-dd'T'HH:mm", "yyyy-MM-dd'T'HH:mm:ss" };
@@ -195,7 +211,7 @@ namespace LovePlus.Demo.Editor
             if (fixtureDateType == 3) fixtureAppointment = fixtureAppointment.Date.AddHours(18);
             fixtureExecution = fixtureDateType == 3 ? fixtureAppointment : fixtureAppointment.AddMinutes(-10);
             ValidateSkipMailInput();
-            output = Path.GetFullPath("build/natural-date-ui/" + DateTime.UtcNow.ToString("yyyyMMdd-HHmmss"));
+            output = Path.GetFullPath((dateMotionProof ? "Builds/tmp/date-talk/" : "build/natural-date-ui/") + DateTime.UtcNow.ToString("yyyyMMdd-HHmmss"));
             Directory.CreateDirectory(output);
             previousRoot = Environment.GetEnvironmentVariable("LOVEPLUS_DEMO_SAVE_ROOT");
             Environment.SetEnvironmentVariable("LOVEPLUS_DEMO_SAVE_ROOT", Path.Combine(output, "saves"));
@@ -208,7 +224,8 @@ namespace LovePlus.Demo.Editor
             EditorSettings.enterPlayModeOptions = EnterPlayModeOptions.DisableDomainReload;
             phase = 0; lastFrame = -1; freeTimeProof = null; stopping = cancelled = calendarChecked = false; failure = null; demo = null;
             ResetHomeEvents();
-            ResetRoomEvents();
+            // Native room-event tracing uses a separate, optional extraction fixture.
+            if (!dateMotionProof) ResetRoomEvents();
             stages.Clear(); meals.Clear(); positions.Clear(); currentOwner = null; held = false;
             abilityClicks = giftClicks = backgrounds = menus = pointerWaits = acceptedInputs = stageCount = 0;
             touchResult = romanticResult = kissResult = 0;
@@ -292,6 +309,13 @@ namespace LovePlus.Demo.Editor
                     if (freeTimeProof == null) freeTimeProof = LovePlusFreeTimePanelSmokeTest.RunInPlayMode();
                     if (freeTimeProof.MoveNext()) return;
                     (freeTimeProof as IDisposable)?.Dispose(); freeTimeProof = null;
+                    if (dateMotionProof)
+                    {
+                        persistent = new LovePlusPersistentSession(Get<LovePlusJsonSaveStore>("saveStore"),
+                            "save03", localNowProvider: () => fixtureExecution);
+                        Set("persistentSession", persistent);
+                        Call("RecreateStoryModeSession");
+                    }
                     Initialize(persistent); phase = skipDateRoute ? 24 : phoneAppointment ? 20 : 1; return;
                 }
                 var home = Get<GameObject>("loverHomeRoot");
@@ -424,7 +448,7 @@ namespace LovePlus.Demo.Editor
                         Capture("skip-date-return");
                         phase = 26; return;
                     }
-                    Require(home != null && home.activeInHierarchy && !Get<bool>("loverDateSavePending"), "Completed date did not return to visible Home/save boundary.");
+                    Require(home != null && home.activeInHierarchy && persistent.CanSave, "Completed date did not return to visible Home/save boundary.");
                     Require(cancelled && (abilityClicks >= 4 || fixtureDateType == 3) && (continuationSave != null || giftClicks > 0) && activeDate.CompletedStages > 1,
                         "Natural date skipped required preparation/cancellation coverage.");
                     Require(backgrounds + menus > 0, "Natural route never presented an actual free-time input task.");
@@ -437,14 +461,19 @@ namespace LovePlus.Demo.Editor
                         Require(rainyMapChoice >= 0 && rainyMapRead && rainyMapCommitted && activeDate.Date.Stage == 39,
                             "Rainy date did not complete the visible replacement, native818/840 and stage39.");
                     if (deferredDateRoute) VerifyDeferredDateReturn(persistent);
+                    Require(!dateMotionProof || dateBeat == 3, "No two-beat date conversation on this route.");
+                    Require(!checkHomeChat || homeChat == 2, "No home free-time chat on this route.");
+                    Require(!checkStop || stopClicked, "No genuine next-stop answer on this route.");
                     VerifyReturnedDiaryCapacity(persistent);
                     var after = JsonConvert.SerializeObject(LovePlusSaveCodec.Capture(persistent.Progression,
                         persistent.ScenarioState, persistent.Revision, DateTimeOffset.UnixEpoch, persistent.StoryMode));
                     File.WriteAllText(Path.Combine(output, "completed-before-reload.json"), after);
                     Require(persistent.TryLoad(), "Completed native date did not write a reloadable save.");
-                    var reloaded = JsonConvert.SerializeObject(LovePlusSaveCodec.Capture(persistent.Progression,
-                        persistent.ScenarioState, persistent.Revision, DateTimeOffset.UnixEpoch, persistent.StoryMode));
-                    Require(after == reloaded, "Natural date owner or archive values changed after disk reload.");
+                    var disk = LovePlusSaveCodec.Capture(persistent.Progression,
+                        persistent.ScenarioState, persistent.Revision, DateTimeOffset.UnixEpoch, persistent.StoryMode);
+                    if (dateMotionProof && after != JsonConvert.SerializeObject(disk))
+                        VerifyDateHomeWeather(disk, persistent);
+                    Require(after == JsonConvert.SerializeObject(disk), "Natural date owner or archive values changed after disk reload.");
                     VerifyAdvancedObentoReturn(persistent);
                     VerifyExtraTicketReturn(persistent);
                     VerifyObentoVisibilityReturn();
@@ -532,7 +561,7 @@ namespace LovePlus.Demo.Editor
                 }
                 var runtime = Get<ScenarioRuntimeDriver>("scenarioDriver")?.Runtime;
                 LoverMonthlyAnniversaryUiSmokeTest.Observe(runtime, session, phase, Capture);
-                ObserveRoomEvents(runtime, session);
+                if (!dateMotionProof) ObserveRoomEvents(runtime, session);
                 if (requireRainyMap && runtime != null && observedRainyRuntimes.Add(runtime))
                     runtime.NativeCommandExecuted += (context, result) =>
                     {
@@ -704,6 +733,7 @@ namespace LovePlus.Demo.Editor
                 var freeTime = Get<LovePlusLoverFreeTimePanel>("loverDateFreeTimePanel");
                 if (freeTime?.Root?.activeInHierarchy == true)
                 {
+                    if (CheckDateDialogue(freeTime)) return;
                     // The driver can acknowledge this panel in its first
                     // visible tick. Capture its real Next action before that
                     // click, rather than relying on an earlier stage capture.
@@ -910,6 +940,13 @@ namespace LovePlus.Demo.Editor
             LovePlusLoverActivityStatistics.InitializeNewRelationship(persistent.ScenarioState);
             LovePlusRenewalRomanticStatistics.InitializeNewRelationship(persistent.ScenarioState, fixtureGirl);
             persistent.StoryMode.CompleteFriendMode();
+            if (checkStop)
+            {
+                // New relationships don't know the cinema. Seed only the disposable
+                // pre-date map, through the same experience owner as a previous outing.
+                LovePlusFriendSpotHistory.ApplyVisitExperience(persistent.ScenarioState, 3, 5, true);
+                Require(LovePlusFriendSpotHistory.ReadLevel(persistent.ScenarioState, 3) > 0, "Unknown fixture cinema.");
+            }
             persistent.ScenarioState.WriteBitFlag(LovePlusLoverHomeInterruptResolver.TutorialStartedFlag, 1); LovePlusLoverHomeInterruptResolver.MarkInitialFirstDateSeen(persistent.ScenarioState);
             new LovePlusStoryModeSession(persistent.Progression, persistent.ScenarioState, persistent.StoryMode,
                 LovePlusStoryModeDemoContent.Create()).InitializeLoverHome(observedTime: fixtureExecution);
@@ -955,6 +992,7 @@ namespace LovePlus.Demo.Editor
             document.progression.profile_confession_date = DateTime.SpecifyKind(LoverMonthlyAnniversaryUiSmokeTest.ConfessionDate(fixtureExecution), DateTimeKind.Unspecified).ToString("O");
             new LovePlusJsonSaveStore(Path.Combine(output, "saves")).Save(persistent.SlotName, document);
             Require(persistent.TryLoad(), "Initial appointment fixture did not load.");
+            ConfigureDateDialogue(persistent);
             Call("StartOrContinueStory", true, true);
         }
 
@@ -1436,6 +1474,8 @@ namespace LovePlus.Demo.Editor
                 .FirstOrDefault(value => value.IsInteractable() && value.name.StartsWith("Town Map Area ", StringComparison.Ordinal));
             if (mapArea != null) { ClickVisibleChoice(mapArea); return true; }
             var map = buttons.FirstOrDefault(value => value.name.StartsWith("Date Map Choice ", StringComparison.Ordinal));
+            if (checkStop && stopClicked)
+                map = buttons.FirstOrDefault(b => b.name == "Date Map Choice 3" && b.IsInteractable()) ?? map;
             if (map != null)
             {
                 var mapRuntime = Get<ScenarioRuntimeDriver>("scenarioDriver")?.Runtime;

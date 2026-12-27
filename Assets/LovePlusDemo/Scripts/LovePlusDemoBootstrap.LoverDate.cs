@@ -112,6 +112,7 @@ namespace LovePlus.Demo
             }
             var calendar = new LovePlusLoverCalendar(transaction.StoryMode.Profile,
                 transaction.Progression.ProfileConfessionDate, transaction.Progression.LoverMode.GirlId);
+            if (!viewedDate.HasValue && !entry.IsSkip) entry.CompanionLook = CompanionDateLook();
             loverDateSession = new LovePlusLoverDateSession(transaction.ScenarioState, transaction.Progression,
                 transaction.StoryMode.Profile, entry, LovePlusFriendConditionDatabase.LoadFromResources(),
                 LovePlusLoverDateMailRequests.FromGameState(transaction.ScenarioState),
@@ -160,12 +161,56 @@ namespace LovePlus.Demo
                                 Lover = dateOwner.Progression.LoverMode, Friends = dateOwner.Progression.Relationship
                             }));
             loverDateFreeTimePanel = new LovePlusLoverFreeTimePanel(safeAreaRoot, uiFont, ResolveLoverDateMenuText);
+            // A deferred date can be played on a later day. Keep its original promises.
+            if (!dateOwner.Entry.IsSkip && !dateOwner.Date.IsReplay &&
+                dateOwner.Progression.LoverMode.GirlId == persistentSession?.Progression?.LoverMode?.GirlId)
+            {
+                var life = ReadCompanionNotebook();
+                var notes = LovePlusPromiseMarkers.Confirmed(life)?[dateOwner.Entry.ScheduledAt.Date];
+                var authorized = MindAllowed && life?.autonomy == true ? FormalLink(companionOptions.DateChats) : null;
+                var proactive = authorized != null;
+                var allowWishes = proactive && companionOptions.ReflectionRooms.Contains(authorized.Id);
+                if (life != null) loverDateFreeTimePanel.Meal = LovePlusDateMeal.Find(notes, proactive) ?? LovePlusDateMeal.Recorder();
+                if (notes != null || allowWishes) OptionalFact(() => loverDateFreeTimePanel.Stops = DateStops(notes, dateOwner.State,
+                    dateOwner.Progression.LoverMode.GirlId, dateOwner.Progression.LoverMode.CharacterType, proactive, allowWishes));
+            }
             loverDateFreeTime = new LovePlusLoverFreeTimeSession((owner, generation) =>
             {
+                if (owner.Request.Mode == 4 && loverDateFreeTimePanel.Stops is LovePlusDateStops stops)
+                {
+                    stops.ClearPreview();
+                    OptionalFact(() =>
+                    {
+                        if (dateOwner.CurrentStage == null || scenarioDriver?.Runtime?.ScriptWeather is not uint weather) return;
+                        var clock = dateOwner.CurrentStage.Clock;
+                        var visits = dateOwner.Date.CaptureLocationVisits().CaptureSnapshot();
+                        var candidates = LovePlusLoverDateRainyMapSelection.BuildExtraCandidates(dateOwner.State,
+                            clock, weather, dateOwner.Calendar, visits.roots[0], visits.roots[1]);
+                        var lover = dateOwner.Progression.LoverMode;
+                        var cinema = -1;
+                        string film = null;
+                        if (stops.CanAsk && candidates.Any(c => c.Spot == 3))
+                            OptionalFact(() =>
+                            {
+                                cinema = LovePlusDateCinema.Preference(dateOwner.Date,
+                                    dateOwner.Entry.ExecutedAt, lover.GirlId, lover.CharacterType, out var movie);
+                                if (cinema == 2 && LovePlusLoverDateTextScope.TryMapResource(movie, out var group, out var index))
+                                    film = LovePlusFriendMailTextCatalog.LoadFromResources().Resolve(group, index)?.Trim();
+                            });
+                        stops.Preview(visits.roots.Take(visits.count).Select(v => (int)v),
+                            candidates.Select(c => c.Spot), weather, clock.hour, cinema, film);
+                    });
+                }
                 loverDateFreeTimePanel.Show(owner, generation);
+                if (!dateOwner.Entry.IsSkip && !dateOwner.Date.IsReplay)
+                    OfferMeeting(loverDateFreeTimePanel.Root, true);
                 storyPhotographyButton?.gameObject.SetActive(false);
                 loverDateExit?.transform.SetAsLastSibling();
-            }, loverDateFreeTimePanel.Close);
+            }, generation =>
+            {
+                if (meetingChannel == "约会") EndMeeting();
+                loverDateFreeTimePanel.Close(generation);
+            });
             loverDateFreeTime.BindPresentationUpdates();
             loverDateFreeTime.BindCameraPreparation(() =>
                 loverDateSession?.StoryCamera?.PrepareForFreeTime() != false);
@@ -304,7 +349,21 @@ namespace LovePlus.Demo
                     scenarioRuntimeCompleted = true;
                     scenarioRunSucceeded = true;
                     var hasReplay = loverDateReturn?.HasReplayDiary == true;
+                    var companionDate = CompanionDateSummary(session);
+                    var order = companionDate == null ? null : loverDateFreeTimePanel?.Meal?.OrderFact;
+                    var proposal = companionDate == null ? null : loverDateFreeTimePanel?.Meal?.ProposalFact;
+                    string nextStop = null;
+                    if (companionDate != null && loverDateFreeTimePanel?.Stops is { Personal: true } stops)
+                        OptionalFact(() => nextStop = stops.ProposalFact(session.Date.CaptureLocationVisits().CaptureSnapshot()));
                     StopOriginalScenario();
+                    var dateOwner = persistentSession;
+                    // Home evaluates proactive contact immediately. Publish all facts
+                    // together before that check, keeping deferred dates on the right day.
+                    string Dated(string label) => LovePlusDateReview.ForDay(label, session.Entry.ScheduledAt, session.Entry.ExecutedAt);
+                    StageCompanionDate(dateOwner, session.Entry.ExecutedAt, Dated(companionDate));
+                    StageCompanionDate(dateOwner, session.Entry.ExecutedAt, Dated(proposal));
+                    StageCompanionDate(dateOwner, session.Entry.ExecutedAt, Dated(nextStop));
+                    StageCompanionDate(dateOwner, session.Entry.ExecutedAt, Dated(order));
                     ShowLoverHome();
                     if (!hasReplay) loverHomeStatus.text = "约会已完成。今天的日记没有记录本次约会回放。";
                 }
@@ -395,6 +454,7 @@ namespace LovePlus.Demo
             if (!ReferenceEquals(scenarioDriver?.Runtime, runtime) ||
                 !menu.OwnsProcess(runtime) ||
                 !menu.TryComplete(ticket, spot)) return false;
+            if (!menu.IsQuestMap && menu.Mode == 4) loverDateFreeTimePanel?.Stops?.Select(spot);
             HideLoverDateMenu();
             return true;
         }

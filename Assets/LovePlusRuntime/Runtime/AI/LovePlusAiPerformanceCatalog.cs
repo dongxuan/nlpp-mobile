@@ -184,20 +184,30 @@ namespace LovePlus.AI
             .Concat(GetShowcaseMotions(girl)).Distinct().ToArray();
 
         public string Prompt(int girl, IReadOnlyCollection<uint> motionCandidates, string requestedFace, string requestedMotion,
-            IReadOnlyList<string> recentMotions = null)
+            IReadOnlyList<string> recentMotions = null, IReadOnlyDictionary<uint, string> motionLabels = null)
         {
             var text = new StringBuilder(
                 "\n先结合她当前的心情连续性与玩家的话写出回复，再选择她此刻的心情 mood（calm/happy/affectionate/shy/playful/curious/worried/sulky）、" +
-                "情绪浓度 mood_intensity（0.2~1.0 数值）、表情 expression 和主动作 motion；若台词较长且后半句有语气转折，可选填 secondary_motion（另一动作编号或 null）。\n" +
+                "情绪浓度 mood_intensity（0.2~1.0 数值）、表情 expression 和主动作 motion。" +
+                (motionLabels != null ? "有第二个动作时填写 secondary_motion，没有就填 null。\n" :
+                    "若台词较长且后半句有语气转折，可选填 secondary_motion（另一动作编号或 null）。\n") +
                 "日常开心或温和接话可用 face_005 浅笑；轻松调侃可用 face_022；安抚关切可用 face_021；认真疑问可用 face_040；小委屈或不满可用 face_002；" +
                 "被当面夸得不好意思可用 face_012 或 face_010。语气平静时用 face_000。别因为玩家提到一种情绪就机械模仿玩家的情绪。\n" +
                 "近景动作：按她这句在做什么来选，比如赞叹、解释、婉拒、打趣、开心、闹小别扭或道别。平静倾听时用 idle。避免连续重复最近刚做过的动作。\n");
             if (recentMotions != null && recentMotions.Count > 0)
                 text.Append("最近已使用过的动作（尽量换用其他动作或 idle）：").Append(string.Join(", ", recentMotions)).Append('\n');
-            foreach (var motion in ConversationMotions)
+            if (motionLabels != null)
+            {
+                text.Append("当前姿势可用的原生动作，按意图选用。如果愿意回应他先做甲、再做乙的请求，哪怕只说一个字，" +
+                    "也要按顺序把两个不同动作分别填入 motion 和 secondary_motion。缺少合适动作时可查询候选或只做能做的部分，" +
+                    "不要声称做出无法展示的动作。\n");
+                foreach (var pair in motionLabels)
+                    text.Append(MotionId(pair.Key)).Append(' ').Append(pair.Value).Append('\n');
+            }
+            else foreach (var motion in ConversationMotions)
                 if (motionCandidates.Contains(motion.Selector))
                     text.Append(MotionId(motion.Selector)).Append(' ').Append(motion.Use).Append('\n');
-            if (ShowcaseActionMotions.Any(motion => motionCandidates.Contains(motion.Selector)))
+            if (motionLabels == null && ShowcaseActionMotions.Any(motion => motionCandidates.Contains(motion.Selector)))
             {
                 text.Append("特色上半身动作（玩家主动要求做动作/摆姿势时优先选用，全程保持上半身特写）：\n");
                 foreach (var motion in ShowcaseActionMotions)

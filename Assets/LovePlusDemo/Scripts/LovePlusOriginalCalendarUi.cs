@@ -80,6 +80,7 @@ namespace LovePlus.Demo
         private bool showTopPhotoButton = true;
         private double rotationTicks;
         public DateTime SelectedDate => month.SelectedDate;
+        internal Func<DateTime, bool> HasPromise { get; set; }
 
         public void Initialize(Font uiFont, LovePlusLoverCalendarMonth navigation, DateTime observedDate,
             Func<DateTime, LovePlusLoverCalendarPresentation.Day> resolveDay, Action<DateTime> onSelected,
@@ -184,6 +185,11 @@ namespace LovePlus.Demo
             }
             cursor = art.Part("Pts_Calendar_SelCur", body, SelectedCenter());
             art.Play(cursor, "Pts_Calendar_SelCur_Tag_Act01");
+            // The animated ring crosses the corner of the selected date.
+            if (!restricted && HasPromise != null)
+                for (var i = 0; i < dates.Count; i++)
+                    if (dates[i].HasValue && HasPromise(dates[i].Value))
+                        LovePlusPromiseMarkers.MarkDay(body, font, Center(i));
             if (restricted)
             {
                 previous = CreateAppointmentMonthArrow(false, -25);

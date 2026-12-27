@@ -81,12 +81,13 @@ namespace LovePlus.Demo
             loverDateFoodMenuPanel?.Dispose();
             var owner = loverDateSession;
             loverDateFoodMenuPanel = CreateLoverFoodMenuPanel(menu, () => ReferenceEquals(loverDateSession, owner),
-                panel => { if (ReferenceEquals(loverDateFoodMenuPanel, panel)) loverDateFoodMenuPanel = null; });
+                panel => { if (ReferenceEquals(loverDateFoodMenuPanel, panel)) loverDateFoodMenuPanel = null; },
+                loverDateFreeTimePanel?.Meal);
             loverDateExit?.transform.SetAsLastSibling();
         }
 
         private LovePlusLoverFoodMenuPanel CreateLoverFoodMenuPanel(LovePlusLoverFoodMenuSession menu,
-            Func<bool> currentOwner, Action<LovePlusLoverFoodMenuPanel> retired)
+            Func<bool> currentOwner, Action<LovePlusLoverFoodMenuPanel> retired, LovePlusDateMeal meal = null)
         {
             var runtime = scenarioDriver.Runtime;
             var ticket = menu.PendingTicket;
@@ -99,13 +100,15 @@ namespace LovePlus.Demo
                 food => Current() && menu.CanPurchase(food), food =>
                 {
                     if (!Current() || !menu.TryComplete(ticket, food)) return false;
+                    if (meal != null) OptionalFact(() => meal.Purchased(CompanionText(text.Resolve(0x6300, food), 40)));
                     Retire();
                     return true;
                 }, () => menu.Balance, food => text.Resolve(0x6301, food), menu.Category, cancel: () =>
                 {
                     if (!Current() || !menu.TryCancel(ticket)) return;
+                    meal?.MenuCancelled();
                     Retire();
-                });
+                }, highlight: name => meal?.Highlight(name) == true, suggestion: meal?.Personal == true);
             LovePlusUiOverlayLayer.BindScreenFade(panel.Root,
                 () => screenPresentation != null ? screenPresentation.OverlayAlpha : 0f);
             runtime.ExecutionCompleted += (_, steps) => Retire();

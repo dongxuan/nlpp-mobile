@@ -291,10 +291,10 @@ namespace LovePlus.Demo
                 throw new LovePlusAiServiceException("离线演示模式暂不支持语音转文字（对着麦克风吹气互动可正常使用）");
 
             var wav = EncodeMonoPcm16Wav(monoSamples, sampleRate);
-            if (!string.IsNullOrWhiteSpace(settings.speech?.secret_id) &&
-                !string.IsNullOrWhiteSpace(settings.speech?.secret_key))
+            if (!string.IsNullOrWhiteSpace(settings.speech?.Recognition.secret_id) &&
+                !string.IsNullOrWhiteSpace(settings.speech?.Recognition.secret_key))
             {
-                return await TranscribeTencentAsrAsync(settings.speech, wav, diagnostics, token);
+                return await TranscribeTencentAsrAsync(settings.speech.Recognition, wav, diagnostics, token);
             }
 
             throw new LovePlusAiServiceException("当前配置未包含腾讯云语音识别凭据，可继续使用文字输入或吹气互动");

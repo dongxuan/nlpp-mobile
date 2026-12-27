@@ -17,7 +17,7 @@ namespace LovePlus.Demo
     /// session. Once this session owns presentation, an unassembled embedded
     /// fallback must not stand in for the requested character.
     /// </summary>
-    public sealed class LovePlusExternalModelCommandSession : IDisposable, IScenarioMotionWaitOwner, IScenarioMotionTaskWaitOwner,
+    public sealed partial class LovePlusExternalModelCommandSession : IDisposable, IScenarioMotionWaitOwner, IScenarioMotionTaskWaitOwner,
         IScenarioCharacterItemVisibilitySink, IScenarioNativeMotionReleaseOwner
     {
         private static readonly Unity.Profiling.ProfilerMarker StatusMarker =
@@ -539,6 +539,8 @@ namespace LovePlus.Demo
 
         public void Deactivate()
         {
+            EndDatePerformance?.Invoke();
+            StopDateMotion();
             playbackPaused = false;
             kissHeadMaterialOverride = null;
             currentPresentBoxAuxiliaryPackage = -1;
@@ -1669,6 +1671,7 @@ namespace LovePlus.Demo
 
         public void SetVisible(bool value)
         {
+            if (!value) EndDatePerformance?.Invoke();
             visible = value;
             foreach (var visual in publishedVisuals.Values)
                 if (visual != null) visual.SetActive(value && !appearanceAwaitingFirstMotion);
@@ -2063,6 +2066,8 @@ namespace LovePlus.Demo
                  value.required_item_selectors.Length == 0) &&
                 value.required_mp3_equip < 0);
 
+        internal int MotionVariantFor(int storyGirl) => motionVariantByGirl[storyGirl];
+
         public bool CanPlayMotion(uint selector, int storyGirl)
         {
             if (performanceLibrary == null)
@@ -2113,7 +2118,9 @@ namespace LovePlus.Demo
             ApplyFaceApplication(faceCommands.Tick((int)(Mathf.Max(0, deltaSeconds) * 1000f),
                 loaded != null, delayedMotion != null));
             motionRegions?.RestoreBasePose();
+            dateMotion?.Restore();
             TickBody(deltaSeconds);
+            if (dateMotion != null && !dateMotion.Sample(deltaSeconds)) StopDateMotion();
             if (bodyOwner != null && bodyTarget?.phase_groups != null &&
                 bodyOwner.Phase >= 1 && bodyOwner.Phase <= bodyTarget.phase_groups.Length)
                 gazeState.Blink.ApplyBodyMotionClosedEyeWindow(
@@ -2248,6 +2255,7 @@ namespace LovePlus.Demo
         private async Task SerializeAppearanceAsync(Func<Task> operation, uint? girl = null, bool completeSnapshot = false)
         {
             ThrowIfDisposed();
+            EndDatePerformance?.Invoke();
             active = true;
             SetFallbackVisible(false);
             if (girl.HasValue) selectedGirl = checked((int)girl.Value);
@@ -2715,6 +2723,7 @@ namespace LovePlus.Demo
             string loadingStatus,
             Func<int, CancellationToken, Task> operation)
         {
+            EndDatePerformance?.Invoke();
             SetFallbackVisible(false);
             CancelLoad();
             var physics = loaded?.Container.GetComponent<LovePlusNativePhysicsController>();
