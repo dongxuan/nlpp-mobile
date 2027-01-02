@@ -24,6 +24,7 @@ namespace LovePlus.Demo
         }
         private readonly List<TownMapMarker> townMapMarkers = new List<TownMapMarker>();
         private TownMapLayout townMapLayout;
+        private int townMapLayoutGeneration;
         private LovePlusTownMapPresentation townMapPresentation;
         private LovePlusTownMapView townMapView;
         private GameObject townMapOverlay;
@@ -35,11 +36,36 @@ namespace LovePlus.Demo
         // Original TRB0300[7] / area5 is school, reached by story rather than normal town browsing.
         private static readonly int[] TownMapBrowsableAreas = { 0, 1, 2, 3, 4, 6 };
         private LovePlusScreenTransition townMapTransition;
+        private LovePlusTownMapPresentation.PreparedMaps preparedTownMaps;
+        private Coroutine townMapPreparation;
+
+        private void ReleaseTownMaps()
+        {
+            if (townMapPreparation != null) StopCoroutine(townMapPreparation);
+            townMapPreparation = null;
+            preparedTownMaps = null;
+            // Speech filters on an open page still need their original anchors.
+            if (townMapPresentation == null) townMapLayout = null;
+        }
+
+        private void PrepareTownMaps(int month, int area = -1)
+        {
+            if (!Application.isPlaying || !isActiveAndEnabled || synchronousLoading || JsonConvert.DefaultSettings != null) return;
+            var season = LovePlusFriendModeHomeRoomResolver.SeasonIndexForMonth(month);
+            if (preparedTownMaps == null || !preparedTownMaps.Current(season))
+            {
+                ReleaseTownMaps();
+                preparedTownMaps = new LovePlusTownMapPresentation.PreparedMaps(season);
+                townMapPreparation = StartCoroutine(preparedTownMaps.Warm());
+            }
+            preparedTownMaps.Prioritize(area + 1);
+        }
 
         private void ShowLoverTownMapMenu()
         {
             HideLoverTownMap();
             loverTownMapRoot = CreateLoverRoomPage("Town Map Menu", "地图");
+            PrepareTownMaps((persistentSession.StoryMode.LoverCurrentDay?.ObservedAt ?? LoverLocalNow).Month);
             AddTownMapMenuRow("Town Map Browse", "城市一览", 0, 2, ShowLoverTownMapAreas);
             AddTownMapMenuRow("Town Map Voice", "城市语音设置", 1, 2, ShowLoverTownVoice);
             AddTownMapReturn("返回", () =>
@@ -75,6 +101,7 @@ namespace LovePlus.Demo
         {
             townMapTransition = canvas.GetComponent<LovePlusScreenTransition>() ?? canvas.gameObject.AddComponent<LovePlusScreenTransition>();
             var picker = CurrentTownMapPicker;
+            PrepareTownMaps((picker?.Time ?? persistentSession.StoryMode.LoverCurrentDay?.ObservedAt ?? LoverLocalNow).Month, area);
             if (!synchronousLoading && Application.isPlaying && !townMapHdTexturesPrewarmed)
             {
                 if (townMapTransition.IsRunning)
@@ -224,16 +251,21 @@ namespace LovePlus.Demo
             townMapPresentation.GestureStarted += () => townMapLastClickedArea = -2;
             try
             {
-                townMapLayout ??= JsonConvert.DeserializeObject<TownMapLayout>(LovePlusResources.Load<TextAsset>("LovePlusDemo/TownMap/layout").text);
+                var date = picker?.Time ?? persistentSession.StoryMode.LoverCurrentDay?.ObservedAt ?? LoverLocalNow;
+                PrepareTownMaps(date.Month, area);
+                if (townMapLayout == null || townMapLayoutGeneration != LovePlusResources.MountGeneration)
+                {
+                    townMapLayout = JsonConvert.DeserializeObject<TownMapLayout>(LovePlusResources.Load<TextAsset>("LovePlusDemo/TownMap/layout").text);
+                    townMapLayoutGeneration = LovePlusResources.MountGeneration;
+                }
                 Canvas.ForceUpdateCanvases();
                 var surface = townMapView.Surface;
                 // Original Home4d8588→70d52c selects season, never hour-of-day.
-                var date = picker?.Time ?? persistentSession.StoryMode.LoverCurrentDay?.ObservedAt ?? LoverLocalNow;
                 var map = townMapLayout.maps.Single(value => value.number == area + 1);
                 var positions = map.groups.First(value => value.kind == 0).positions;
                 var anchors = area < 0 ? null : loverTownMap.OpenArea(area).Select(row => positions[row.NativeIndex])
                     .Concat(LovePlusLoverTownMap.NeighbouringAreas(area).Select(n => new[] { n.X, n.Y, n.Z }));
-                townMapPresentation.Load(area + 1, LovePlusFriendModeHomeRoomResolver.SeasonIndexForMonth(date.Month), anchors);
+                townMapPresentation.Load(area + 1, LovePlusFriendModeHomeRoomResolver.SeasonIndexForMonth(date.Month), anchors, preparedTownMaps);
                 var overviewOvercast = false;
                 if (area < 0)
                 {

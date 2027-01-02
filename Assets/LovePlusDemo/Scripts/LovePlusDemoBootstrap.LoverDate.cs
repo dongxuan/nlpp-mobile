@@ -152,6 +152,7 @@ namespace LovePlus.Demo
         private void StartLoverDateScene()
         {
             var dateOwner = loverDateSession;
+            PrepareTownMaps(dateOwner.Entry.ScheduledAt.Month);
             loverDateGlobalLease = scriptGlobalInputs.ObserveDateCreated(dateOwner, () => dateOwner.Date.Hunger, dateOwner.Date.AddHunger,
                         () => dateOwner.Date.CinemaSelection, new LovePlusLoverDateStateCommands.Inputs(
                             dateOwner.Date, dateOwner.Entry, dateOwner.Evaluation, dateOwner.State,
@@ -388,6 +389,7 @@ namespace LovePlus.Demo
             subscribedFoodManager = null;
             if (loverFoodPointer != null) { Destroy(loverFoodPointer.gameObject); loverFoodPointer = null; }
             DisposeLoverDateText();
+            if (loverDateSession != null) ReleaseTownMaps();
             loverDateSession?.Dispose(); loverDateSession = null;
             loverDateGlobalLease?.Dispose(); loverDateGlobalLease = null;
             loverDateFreeTime?.Dispose(); loverDateFreeTime = null;

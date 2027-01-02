@@ -171,6 +171,14 @@ namespace LovePlus.Content
         public bool Contains(string resource) =>
             !string.IsNullOrEmpty(resource) && entries.ContainsKey(resource);
 
+        internal Func<string> CaptureTextReader(string resource)
+        {
+            if (disposed || !entries.TryGetValue(resource, out var entry) || entry.kind != "text")
+                return null;
+            // ReadEntryBytes only uses immutable mount metadata and opens its own streams.
+            return () => Encoding.UTF8.GetString(ReadEntryBytes(entry));
+        }
+
         public static void ValidateIndexFiles(string root)
         {
             using var validated = TryMount(root);

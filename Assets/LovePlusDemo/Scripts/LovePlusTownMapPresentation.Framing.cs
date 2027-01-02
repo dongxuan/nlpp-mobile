@@ -7,12 +7,76 @@ namespace LovePlus.Demo
     {
         // Work on the camera plane at unit depth. A crop changes the projection, not
         // the camera pose, so a finger stays on the same rooftop at every elevation.
-        private readonly List<Vector3[]> terrain = new List<Vector3[]>();
+        private RegionTopology topology;
         private Vector3[] landmarks;
         private Rect travel;
         private Vector2 home, centre;
         private float homeHeight, halfHeight;
         private const float MaxZoom = 3.25f;
+
+        // The decoded region owns its topology. Only static surfaces participate,
+        // and only the main thread updates LastFit after publication.
+        internal sealed class RegionTopology
+        {
+            public readonly Vector3[] Points;
+            public readonly (int A, int B)[] Edges;
+            public RegionFit LastFit; // Main thread only.
+
+            public RegionTopology(Part[] meshes)
+            {
+                // Dictionary uses exact Vector3.Equals, unlike Vector3.operator ==.
+                var indices = new Dictionary<Vector3, int>();
+                var points = new List<Vector3>();
+                var seen = new HashSet<(int, int)>();
+                var edges = new List<(int, int)>();
+                int Index(Vector3 point)
+                {
+                    if (indices.TryGetValue(point, out var index)) return index;
+                    index = points.Count;
+                    indices.Add(point, index);
+                    points.Add(point);
+                    return index;
+                }
+                void AddEdge(int a, int b)
+                {
+                    // Edge always interpolates from smaller projected X to larger X,
+                    // skipping equal X. A reversed edge therefore samples identically.
+                    if (a != b && seen.Add(a < b ? (a, b) : (b, a))) edges.Add((a, b));
+                }
+                foreach (var part in meshes)
+                {
+                    var vertices = part.positions;
+                    for (var i = 0; i + 2 < vertices.Length; i += 3)
+                    {
+                        var a = Index(vertices[i]);
+                        var b = Index(vertices[i + 1]);
+                        var c = Index(vertices[i + 2]);
+                        AddEdge(a, b); AddEdge(b, c); AddEdge(c, a);
+                    }
+                }
+                Points = points.ToArray();
+                Edges = edges.ToArray();
+            }
+        }
+
+        internal sealed class RegionFit
+        {
+            public Vector3 Origin, Position;
+            public Quaternion Rotation;
+            public float Radius, Aspect, Height;
+            public Vector3[] Anchors;
+            public Rect Travel;
+            public Vector2 Home;
+
+            public bool Matches(Vector3 origin, Quaternion rotation, float radius, float aspect, Vector3[] anchors)
+            {
+                if (!Origin.Equals(origin) || !Rotation.Equals(rotation) || Radius != radius ||
+                    Aspect != aspect || Anchors.Length != anchors.Length) return false;
+                for (var i = 0; i < anchors.Length; i++)
+                    if (!Anchors[i].Equals(anchors[i])) return false;
+                return true;
+            }
+        }
 
         private void FitRegion(NativeAreaCameraSpec spec)
         {
@@ -23,9 +87,20 @@ namespace LovePlus.Demo
             var origin = ClampRegionalTarget(targetPoint, radius, spec) - cameraOwner.transform.forward * radius;
             var rotation = Quaternion.Inverse(cameraOwner.transform.localRotation);
             var aspect = cameraOwner.aspect;
+            var fit = topology.LastFit;
+            if (fit != null && fit.Matches(origin, rotation, radius, aspect, landmarks))
+            {
+                cameraOwner.transform.localPosition = fit.Position;
+                travel = fit.Travel;
+                home = fit.Home;
+                homeHeight = fit.Height;
+                SetCrop(home, homeHeight);
+                return;
+            }
             var native = Mathf.Tan(RegionalVerticalFovDegrees * .5f * Mathf.Deg2Rad);
-            var outline = new TerrainOutline();
+            var outline = new TerrainOutline(topology);
             var bestMargin = float.NegativeInfinity;
+            var bestPosition = origin;
 
             // Long screens may need to move the viewpoint north before widening
             // the frustum. Use all fixed anchors, independent of unlocks and filters.
@@ -44,7 +119,7 @@ namespace LovePlus.Demo
                 var span = (upper - lower) * .5f;
                 var x = (lower.x + upper.x) * .5f;
                 var desired = Mathf.Max(native * 1.03f, Mathf.Max(span.x / (aspect * .976f), span.y / .90f));
-                outline.Measure(terrain, rotation, position);
+                outline.Measure(rotation, position);
                 var rect = outline.Interior(x, desired * aspect);
                 var width = Mathf.Min(x - rect.xMin, rect.xMax - x);
                 var h = Mathf.Min(desired, Mathf.Min(rect.height * .5f, width / aspect));
@@ -54,7 +129,7 @@ namespace LovePlus.Demo
                 var margin = .5f - Mathf.Max(span.x / aspect, Mathf.Max(upper.y - y, y - lower.y)) / (2 * h);
                 if (margin <= bestMargin) continue;
                 bestMargin = margin;
-                cameraOwner.transform.localPosition = position;
+                bestPosition = position;
                 travel = rect;
                 home = new Vector2(x, y);
                 homeHeight = h;
@@ -62,6 +137,13 @@ namespace LovePlus.Demo
             }
             if (bestMargin == float.NegativeInfinity)
                 throw new System.InvalidOperationException("地图缺少连续的地面。");
+            cameraOwner.transform.localPosition = bestPosition;
+            topology.LastFit = new RegionFit
+            {
+                Origin = origin, Rotation = rotation, Radius = radius, Aspect = aspect,
+                Anchors = (Vector3[])landmarks.Clone(), Position = bestPosition, Travel = travel,
+                Home = home, Height = homeHeight
+            };
             SetCrop(home, homeHeight);
         }
 
@@ -92,30 +174,49 @@ namespace LovePlus.Demo
             private readonly float[] bottom = new float[Middle * 2 + 1];
             private readonly float[] top = new float[Middle * 2 + 1];
 
-            public void Measure(List<Vector3[]> surfaces, Quaternion rotation, Vector3 position)
+            private readonly RegionTopology topology;
+            private readonly Projection[] projected;
+
+            private readonly struct Projection
+            {
+                public readonly Vector2 Point;
+                public readonly int First, Last;
+
+                public Projection(Vector2 point)
+                {
+                    Point = point;
+                    var column = point.x / Pitch;
+                    First = Mathf.Max(0, Middle + Mathf.CeilToInt(column));
+                    Last = Mathf.Min(2 * Middle, Middle + Mathf.FloorToInt(column));
+                }
+            }
+
+            public TerrainOutline(RegionTopology topology)
+            {
+                this.topology = topology;
+                projected = new Projection[topology.Points.Length];
+            }
+
+            public void Measure(Quaternion rotation, Vector3 position)
             {
                 for (var i = 0; i < top.Length; i++)
                 {
                     top[i] = float.NegativeInfinity;
                     bottom[i] = float.PositiveInfinity;
                 }
-                foreach (var vertices in surfaces)
-                {
-                    for (var i = 0; i + 2 < vertices.Length; i += 3)
-                    {
-                        var a = ProjectSlope(rotation * (vertices[i] - position));
-                        var b = ProjectSlope(rotation * (vertices[i + 1] - position));
-                        var c = ProjectSlope(rotation * (vertices[i + 2] - position));
-                        Edge(a, b); Edge(b, c); Edge(c, a);
-                    }
-                }
+                for (var i = 0; i < projected.Length; i++)
+                    projected[i] = new Projection(ProjectSlope(rotation * (topology.Points[i] - position)));
+                foreach (var edge in topology.Edges)
+                    Edge(projected[edge.A], projected[edge.B]);
             }
 
-            private void Edge(Vector2 a, Vector2 b)
+            private void Edge(Projection from, Projection to)
             {
-                if (a.x > b.x) (a, b) = (b, a);
-                var first = Mathf.Max(0, Middle + Mathf.CeilToInt(a.x / Pitch));
-                var last = Mathf.Min(top.Length - 1, Middle + Mathf.FloorToInt(b.x / Pitch));
+                if (from.Point.x > to.Point.x) (from, to) = (to, from);
+                var a = from.Point;
+                var b = to.Point;
+                var first = from.First;
+                var last = to.Last;
                 if (last < first || b.x <= a.x) return;
                 var slope = (b.y - a.y) / (b.x - a.x);
                 for (var i = first; i <= last; i++)

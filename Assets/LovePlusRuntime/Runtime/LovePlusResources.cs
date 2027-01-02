@@ -230,7 +230,9 @@ namespace LovePlus.Content
         };
         public static string MountedRoot { get; private set; }
         public static string RomRoot { get; private set; }
-        public static int MountGeneration { get; private set; }
+        // Mounts change on the main thread. Background readers may observe invalidation.
+        private static volatile int mountGeneration;
+        public static int MountGeneration => mountGeneration;
         public static event Action Unmounted;
         public static bool HasRomStore => romStore != null;
         public static bool HasLooseExtraStore => looseExtraStore != null;
@@ -424,7 +426,7 @@ namespace LovePlus.Content
                 looseExtraStore = mountedLooseExtra;
                 MountedRoot = root;
                 RomRoot = ResolveRomRoot(root);
-                MountGeneration++;
+                mountGeneration++;
                 Environment.SetEnvironmentVariable("LOVEPLUS_EXTERNAL_CONTENT_ROOT", RomRoot);
                 success = true;
                 LovePlus.Models.LovePlusModelLoadTiming.Mark(timing, "startup/mount-publish");
@@ -510,7 +512,7 @@ namespace LovePlus.Content
             assets = null;
             MountedRoot = null;
             RomRoot = null;
-            MountGeneration++;
+            mountGeneration++;
             var handlers = Unmounted;
             if (handlers != null)
             {
@@ -742,6 +744,36 @@ namespace LovePlus.Content
             return activeRom != null
                 ? activeRom.DecodeVorbisEntryToNativePcmAsync(path, postProcessNativePcm)
                 : Task.FromResult<(string, LovePlusVorbisDecoder.NativeDecodedPcm)>((null, null));
+        }
+
+        // Capture on the main thread in Load<TextAsset> order. The worker reads only
+        // immutable paths/pack metadata. Callers must check MountGeneration again
+        // before publishing decoded data and fall back to Load on failure.
+        internal static bool TryCaptureDirectTextReader(string path, out Func<string> reader)
+        {
+            reader = null;
+            if (string.IsNullOrEmpty(path)) return false;
+            var generation = MountGeneration;
+            var read = ActiveLooseExtraStore()?.CaptureTextReader(path);
+            if (read == null && !IsBundled(path))
+                read = ActiveRomStore()?.CaptureTextReader(path);
+            if (read == null) return false;
+
+            reader = () =>
+            {
+                if (generation != MountGeneration) return null;
+                try
+                {
+                    var text = read();
+                    return generation == MountGeneration ? text : null;
+                }
+                catch (IOException) when (generation != MountGeneration)
+                {
+                    // A patch may replace a file while the old read is in flight.
+                    return null;
+                }
+            };
+            return true;
         }
 
         // Thread-safe raw file/pack byte read that never touches UnityEngine.Object APIs,

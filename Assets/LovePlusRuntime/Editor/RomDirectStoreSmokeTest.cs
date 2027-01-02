@@ -143,6 +143,9 @@ namespace LovePlus.Content.Editor
                 // 3. Verify extra/ bundle assets (typography + optional HD texture)
                 Require(LovePlusResources.IsBundled("LovePlusDemo/HighDefinition/UI/catalog"),
                     "Expected HighDefinition/UI/catalog in extra/ bundles.");
+                if (!LovePlusResources.IsLooseExtra("LovePlusDemo/HighDefinition/UI/catalog"))
+                    Require(!LovePlusResources.TryCaptureDirectTextReader("LovePlusDemo/HighDefinition/UI/catalog", out _),
+                        "A bundled catalog must use the Unity TextAsset loader.");
                 var hdCatalog = LovePlusResources.Load<TextAsset>("LovePlusDemo/HighDefinition/UI/catalog");
                 Require(hdCatalog != null && hdCatalog.text.Length > 20, "Failed to load extra/ HD catalog TextAsset.");
                 var extraFont = LovePlusResources.Load<Font>("LovePlusDemo/Typography/sarasa-ui-sc");
@@ -371,6 +374,7 @@ namespace LovePlus.Content.Editor
                 }
 
                 VerifyPackLengthMountBoundaries(Path.Combine(tempRoot, "pack-bounds"));
+                VerifyDirectTextReader(Path.Combine(tempRoot, "text-reader"));
 
                 Debug.Log("LOVEPLUS_COMPRESSED_STREAM_CACHE_SMOKE_OK");
                 exitCode = 0;
@@ -407,7 +411,46 @@ namespace LovePlus.Content.Editor
             return ms.ToArray();
         }
 
-        private static void WriteSyntheticDeflateStore(string root, string resourceId, byte[] uncompressed, string packSha)
+        private static void VerifyDirectTextReader(string root)
+        {
+            const string id = "LovePlusDemo/TownMap/map_01_00/geometry";
+            const string packed = "{\"source\":\"地区\"}";
+            const string loose = "{\"source\":\"覆盖\"}";
+            WriteSyntheticDeflateStore(root, id, Encoding.UTF8.GetBytes(packed), "text", text: true);
+            var previousRoot = Environment.GetEnvironmentVariable("LOVEPLUS_EXTERNAL_CONTENT_ROOT");
+            Require(LovePlusResources.MountedRoot == null, "Run this test in a fresh editor.");
+            try
+            {
+                var mount = LovePlusResources.Mount(root);
+                while (mount.MoveNext()) { }
+                var generation = LovePlusResources.MountGeneration;
+                Require(LovePlusResources.TryCaptureDirectTextReader(id, out var first), "Missing packed text reader.");
+                Require(Task.Run(first).GetAwaiter().GetResult() == packed &&
+                        LovePlusResources.Load<TextAsset>(id).text == packed, "Packed text mismatch.");
+                Require(!LovePlusResources.TryCaptureDirectTextReader(id + "/missing", out _),
+                    "An unknown resource should fall back to Unity.");
+
+                LovePlusResources.UnmountForTests();
+                var path = Path.Combine(root, "extra", id + ".json");
+                Directory.CreateDirectory(Path.GetDirectoryName(path));
+                File.WriteAllText(path, loose, Encoding.UTF8);
+                mount = LovePlusResources.Mount(root);
+                while (mount.MoveNext()) { }
+                Require(LovePlusResources.MountGeneration != generation && first() == null,
+                    "A same-root remount must invalidate the old reader.");
+                Require(LovePlusResources.TryCaptureDirectTextReader(id, out var second), "Missing loose text reader.");
+                Require(Task.Run(second).GetAwaiter().GetResult() == loose &&
+                        LovePlusResources.Load<TextAsset>(id).text == loose, "Loose text must override packed text.");
+            }
+            finally
+            {
+                LovePlusResources.UnmountForTests();
+                Environment.SetEnvironmentVariable("LOVEPLUS_EXTERNAL_CONTENT_ROOT", previousRoot);
+            }
+        }
+
+        private static void WriteSyntheticDeflateStore(string root, string resourceId, byte[] uncompressed, string packSha,
+            bool text = false)
         {
             var packsDir = Path.Combine(root, "rom", "packs");
             Directory.CreateDirectory(packsDir);
@@ -434,8 +477,8 @@ namespace LovePlus.Content.Editor
                         length = compressed.Length,
                         compression = "deflate",
                         uncompressedLength = uncompressed.Length,
-                        kind = "bytes",
-                        format = "bytes"
+                        kind = text ? "text" : "bytes",
+                        format = text ? "json" : "bytes"
                     }
                 }
             };

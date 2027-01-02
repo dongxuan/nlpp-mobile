@@ -825,6 +825,7 @@ namespace LovePlus.Demo
             LovePlusScenarioPlayerLoader.ConfigureBinaryCacheRoot(
                 Path.Combine(Application.temporaryCachePath, "loveplus-sbinir-v1"));
             Application.lowMemory += ReleasePreparedResources;
+            LovePlusResources.Unmounted += ReleaseTownMaps;
             AudioListener.pause = false;
 #if UNITY_EDITOR || UNITY_STANDALONE
             // Desktop smoke builds are often launched without becoming the focused
@@ -17086,6 +17087,7 @@ namespace LovePlus.Demo
         private void ReleasePreparedResources()
         {
             NotifyDiagnosticsLowMemory();
+            ReleaseTownMaps();
             LovePlusScenarioPlayerLoader.ClearPreparedContent();
             LovePlusEmbeddedNativeMaterials.ClearPreparedTextures();
             LovePlusFashionTextureLibrary.ClearSharedCache();
@@ -17195,6 +17197,8 @@ namespace LovePlus.Demo
             startupReadyGate?.Dispose();
             if (startupTimingListener != null) LovePlusModelLoadTiming.Sampled -= startupTimingListener;
             Application.lowMemory -= ReleasePreparedResources;
+            LovePlusResources.Unmounted -= ReleaseTownMaps;
+            ReleaseTownMaps();
             scenarioFashionSession?.Dispose();
             appearanceLoadingHold?.Dispose();
             scenarioLoadingHold?.Dispose();

@@ -477,6 +477,15 @@ namespace LovePlus.Content
         public bool Contains(string resource) =>
             !disposed && !string.IsNullOrEmpty(resource) && entries.ContainsKey(resource);
 
+        internal Func<string> CaptureTextReader(string resource)
+        {
+            if (disposed || !entries.TryGetValue(resource, out var entry) ||
+                (entry.Kind != LooseKind.Text && entry.Kind != LooseKind.Bytes))
+                return null;
+            var path = entry.FullPath;
+            return () => File.Exists(path) ? File.ReadAllText(path) : null;
+        }
+
         public IReadOnlyList<string> GetFontResources()
         {
             if (disposed || entries.Count == 0) return Array.Empty<string>();

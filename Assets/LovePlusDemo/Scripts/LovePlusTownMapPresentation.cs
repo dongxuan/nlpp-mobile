@@ -15,9 +15,13 @@ namespace LovePlus.Demo
     public sealed partial class LovePlusTownMapPresentation : MonoBehaviour, IPointerDownHandler, IPointerUpHandler,
         IBeginDragHandler, IEndDragHandler, IDragHandler, IScrollHandler, IPointerClickHandler
     {
-        [Serializable] private sealed class Geometry { public Part[] meshes; }
-        [Serializable] private sealed class NativeMaterialInfo { public int index; public int[][] comb; }
-        [Serializable] private sealed class Part
+        [Serializable] internal sealed class Geometry
+        {
+            public Part[] meshes;
+            [JsonIgnore] public RegionTopology topology;
+        }
+        [Serializable] internal sealed class NativeMaterialInfo { public int index; public int[][] comb; }
+        [Serializable] internal sealed class Part
         {
             public string texture;
             public string lightmap;
@@ -25,6 +29,9 @@ namespace LovePlus.Demo
             public NativeMaterialInfo native_material;
             public float[][] vertices;
             public float[][] uv;
+            [JsonIgnore] public Vector3[] positions;
+            [JsonIgnore] public Vector2[] coordinates;
+            [JsonIgnore] public int[] triangles;
         }
         private readonly struct LightmapBinding
         {
@@ -166,16 +173,18 @@ namespace LovePlus.Demo
             RefreshMaterials();
         }
 
-        public void Load(int map, int variant, IEnumerable<float[]> anchors = null)
+        public void Load(int map, int variant, IEnumerable<float[]> anchors = null) =>
+            Load(map, variant, anchors, null);
+
+        internal void Load(int map, int variant, IEnumerable<float[]> anchors, PreparedMaps prepared)
         {
-            var path = "LovePlusDemo/TownMap/map_" + map.ToString("00") + "_" + variant.ToString("00") + "/";
-            var source = LovePlusResources.Load<TextAsset>(path + "geometry");
-            if (source == null) throw new InvalidOperationException("地图资源尚未同步。");
-            var geometry = JsonConvert.DeserializeObject<Geometry>(source.text);
+            var path = MapPath(map, variant);
+            var geometry = ResolveGeometry(map, variant, prepared);
+            topology = geometry.topology;
             isOverview = map == 0;
             loadedAreaIndex = isOverview ? -1 : Mathf.Clamp(map - 1, 0, NativeAreaCameras.Length - 1);
             landmarks = anchors?.Select(Point).ToArray() ?? Array.Empty<Vector3>();
-            overviewUvPlane = isOverview ? geometry.meshes.LastOrDefault(part => part.vertices.Length == 6 && part.uv.Length == 6) : null;
+            overviewUvPlane = isOverview ? geometry.meshes.LastOrDefault(part => part.vertices?.Length == 6 && part.uv?.Length == 6) : null;
             scene = new GameObject("Original Town Map Scene"); scene.transform.position = new Vector3(20000, 0, 0);
             var hasBounds = false;
             foreach (var part in geometry.meshes)
@@ -210,15 +219,9 @@ namespace LovePlus.Demo
         private GameObject CreateMapSurface(Part part, string path, Transform parent, bool moving, out Bounds bounds)
         {
             var mesh = new Mesh { indexFormat = UnityEngine.Rendering.IndexFormat.UInt32, name = "Original Map Mesh" };
-            var vertices = new Vector3[part.vertices.Length]; var uv = new Vector2[vertices.Length]; var indices = new int[vertices.Length];
-            for (var i = 0; i < vertices.Length; i++)
-            {
-                var value = part.vertices[i]; vertices[i] = new Vector3(value[0], value[1], -value[2]);
-                uv[i] = new Vector2(part.uv[i][0], part.uv[i][1]);
-                indices[i] = i - i % 3 + (2 - i % 3);
-            }
-            if (!moving && !isOverview) terrain.Add(vertices);
-            mesh.vertices = vertices; mesh.uv = uv; mesh.triangles = indices; mesh.RecalculateNormals(); mesh.RecalculateBounds(); owned.Add(mesh);
+            if (part.positions == null) PrepareSurface(part);
+            mesh.vertices = part.positions; mesh.uv = part.coordinates; mesh.triangles = part.triangles;
+            mesh.RecalculateNormals(); mesh.RecalculateBounds(); owned.Add(mesh);
             bounds = mesh.bounds;
             var child = new GameObject("Map Surface"); child.transform.SetParent(parent, false); child.layer = 31;
             child.AddComponent<MeshFilter>().sharedMesh = mesh;
@@ -307,7 +310,7 @@ namespace LovePlus.Demo
                 // Frame the flat base plate rather than empty space above its tallest roof.
                 if (overviewUvPlane != null)
                 {
-                    var plate = overviewUvPlane.vertices.Select(Point).ToArray();
+                    var plate = overviewUvPlane.positions;
                     var z = (plate.Max(v => v.z) - plate.Min(v => v.z)) * .5f;
                     var x = (plate.Max(v => v.x) - plate.Min(v => v.x)) * .5f;
                     var centre = (plate.Aggregate(Vector3.Min) + plate.Aggregate(Vector3.Max)) * .5f;
