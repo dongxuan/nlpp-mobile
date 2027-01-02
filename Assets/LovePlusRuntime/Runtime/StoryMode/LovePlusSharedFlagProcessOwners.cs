@@ -17,6 +17,7 @@ namespace LovePlus.Scenario
                 BitOwnerPresent = true, U8OwnerPresent = true, TimeOwnerPresent = true,
                 BitState = state, U8State = state, TimeState = state,
                 PlayerPresent = counterPresent,
+                ClockStatistics = counterPresent ? new LovePlusLoverStatisticsState(state) : null,
                 PlayerDayCounter = () => new LovePlusProgressDayCounterState(state).ReadNullable(),
                 //Process+57 is the captured script clock byte, not device RTC.
                 CapturedHour = () => runtime.ScriptClockHour.HasValue ? (int?)runtime.ScriptClockHour.Value : null,

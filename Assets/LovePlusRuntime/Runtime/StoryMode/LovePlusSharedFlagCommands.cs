@@ -20,6 +20,8 @@ namespace LovePlus.Scenario
             //Actual Process+70 -> Player+24 progress counter, independent of
             //the root Clock and the captured Process calendar date.
             public Func<uint?> PlayerDayCounter;
+            // A synthetic day provider alone does not bind the writable Process+70 owner.
+            internal LovePlusLoverStatisticsState ClockStatistics;
             public Func<int?> CapturedHour;
             public Action Validate;
         }

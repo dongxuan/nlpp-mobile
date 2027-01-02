@@ -10,6 +10,7 @@ namespace LovePlus.Scenario
     {
         private readonly LovePlusLoverTravelEventResolver events;
         private readonly LovePlusPlayerProfile profile;
+        private readonly int travelGirl;
         private ScenarioRuntime runtime;
         private IScenarioBackgroundIdentitySource scriptBackground;
         private ulong activeToken;
@@ -68,6 +69,7 @@ namespace LovePlus.Scenario
             Story = LovePlusStoryModeState.FromSnapshot(sourceStory.CaptureSnapshot());
             profile = Story.Profile;
             var lover = Progression.LoverMode;
+            travelGirl = lover.GirlId;
             events = new LovePlusLoverTravelEventResolver(database);
             Archive = (sharedArchive ?? Story.LoverTravel)?.Copy() ?? LovePlusLoverTravelState.CreateNew();
             if (resume)
@@ -164,6 +166,10 @@ namespace LovePlus.Scenario
                 throw new InvalidOperationException("Travel script must be the current due original queue entry in this transaction.");
             if (value.LoverScriptProcess != null && !ReferenceEquals(value.LoverScriptProcess, Process))
                 throw new InvalidOperationException("Travel VM already owns another ScriptProcess.");
+            var liveRoot = !IsReplay && !IsDebugDirectScript && Process.Replay == 0;
+            if (liveRoot && (value.Status != ScenarioRuntimeStatus.Idle ||
+                !Progression.LoverMode.IsActive || Progression.LoverMode.GirlId != travelGirl))
+                throw new InvalidOperationException("Travel requires an idle VM and the original active partner.");
             runtime = value; activeToken = token; replayBound = IsReplay;
             value.LoverScriptProcess = Process;
             value.BindScriptInputs(clock, profile);
@@ -174,7 +180,9 @@ namespace LovePlus.Scenario
                     throw new InvalidOperationException("Travel state belongs to the actual active B5 Process.");
             }
             LovePlusLoverRtcEventCommands.BindHistory(value, ValidateScriptOwners);
-            LovePlusSharedFlagProcessOwners.BindProgression(value, Progression, 0, Process.Replay, ValidateScriptOwners);
+            var flags = LovePlusSharedFlagProcessOwners.ForProgression(value, Progression, 0, Process.Replay, ValidateScriptOwners);
+            if (IsDebugDirectScript) flags.ClockStatistics = null;
+            LovePlusSharedFlagProcessOwners.BindInputs(value, flags);
             LovePlusFoodProgressionCommands.BindProcess(value, ValidateScriptOwners);
             LovePlusRelationshipParameterCommands.Bind(value, new LovePlusRelationshipParameterCommands.Inputs
             {
@@ -205,6 +213,9 @@ namespace LovePlus.Scenario
             value.ScriptWeather = State.NativeWeather.weather;
             value.LoverHistoryGirl = Progression.LoverMode.GirlId;
             value.LoverHistoryDate = clock;
+            // 4c3174 case 8 runs for each due TripHome root, before its first
+            // instruction. Only the private transaction sees this until case 9.
+            if (liveRoot) Progression.LoverMode.ApplyTravelScriptFeeling();
         }
         private void ObserveScriptNative(NativeCommandContext context, ScenarioCommandResult result)
         {

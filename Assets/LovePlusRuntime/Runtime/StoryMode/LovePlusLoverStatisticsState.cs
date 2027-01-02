@@ -169,6 +169,22 @@ namespace LovePlus.Scenario
             return true;
         }
 
+        // 3ec020: on resets the shared Process+70 counter even without a model.
+        // The preceding current-girl check and the Process+90 date records are independent.
+        internal static void RecordScriptAppearance(ScenarioRuntime runtime)
+        {
+            if (!LovePlusSharedFlagCommands.TryGetBoundInputs(runtime, out var input) ||
+                !input.ProcessPresent || input.Replay != 0 || input.PlayerPresent != true ||
+                input.ClockStatistics == null) return;
+            input.Validate?.Invoke();
+            var statistics = input.ClockStatistics;
+            if (!ReferenceEquals(statistics.state, runtime.GameState) ||
+                runtime.LoverDateStageContext?.IsCommandExecutionRetired == true)
+                throw new InvalidOperationException("The script statistics belong to a different state or retired stage.");
+            if (statistics.TryRead(53, 0, out _))
+                statistics.state.WriteNativeValue(ClockCounterA4Key, 0);
+        }
+
         // 4d10b8 invokes counter virtual+10 after the clock/feeling tick.
         public bool TryAdvanceClockCounters(uint elapsedDays)
         {

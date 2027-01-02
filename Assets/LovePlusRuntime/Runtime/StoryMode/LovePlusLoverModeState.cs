@@ -343,6 +343,16 @@ namespace LovePlus.Scenario
                     FashionRelationship.flags_84.Length);
         }
 
+        // TripHome 4c3174 case 8 -> 7268c4/268f5c -> 26ab98. The raw
+        // setter copies +48 to +4a even when the current value is already 255.
+        internal void ApplyTravelScriptFeeling()
+        {
+            if (!HasNativeRecord || (NativeMode != 2 && NativeMode != 3) ||
+                (uint)GirlId >= LovePlusProgressionState.GirlCount || !Feeling.HasValue) return;
+            PreviousFeeling = Feeling;
+            Feeling = 255;
+        }
+
         public void ApplyDateFeelingLevel(uint level)
         {
             RequireRecord();

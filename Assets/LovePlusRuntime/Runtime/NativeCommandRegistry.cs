@@ -1057,6 +1057,9 @@ namespace LovePlus.Scenario
                     // A repeated on has to request the new resources before
                     // the scoped wait's first readiness check.
                     context.Runtime.LegacySkinshipResources?.ShowScriptCharacter((int)girl);
+                    // Preview tools also call this handler directly outside VM execution.
+                    if (process?.Replay == 0 && context.Runtime.Status == ScenarioRuntimeStatus.Running)
+                        LovePlusLoverStatisticsState.RecordScriptAppearance(context.Runtime);
                 }
                 context.CompleteAfterAsyncRegistration = () =>
                     CompleteOrSuspendNativeWait(context, CreateRegisteredWait(context));
