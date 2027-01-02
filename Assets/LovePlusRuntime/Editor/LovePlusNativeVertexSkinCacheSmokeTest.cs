@@ -97,6 +97,8 @@ namespace LovePlus.Runtime.Editor
                 if (LovePlusNativeVertexSkin.CachedEntryCount != 0 || LovePlusNativeVertexSkin.CachedBytes != 0)
                     throw new InvalidOperationException("ClearCache left entries behind.");
 
+                VerifyPaletteTransfers(root.transform);
+                VerifySharedWorld();
                 Debug.Log("LOVEPLUS_NATIVE_VERTEX_SKIN_CACHE_OK");
             }
             finally
@@ -104,6 +106,137 @@ namespace LovePlus.Runtime.Editor
                 LovePlusNativeVertexSkin.ClearCache();
                 if (sourceMesh != null) Object.DestroyImmediate(sourceMesh);
                 Object.DestroyImmediate(root);
+            }
+        }
+
+        private static void VerifyPaletteTransfers(Transform root)
+        {
+            var renderer = root.gameObject.AddComponent<SkinnedMeshRenderer>();
+            var bones = new Transform[3];
+            for (var i = 0; i < bones.Length; i++)
+            {
+                bones[i] = new GameObject("Transfer bone " + i).transform;
+                bones[i].SetParent(root, false);
+                bones[i].localPosition = Vector3.right * (i + 1);
+            }
+            var small = CreateReadableSkinnedTriangle("Single bone");
+            var large = CreateReadableSkinnedTriangle("Three bones");
+            large.bindposes = new[] { Matrix4x4.identity, Matrix4x4.identity, Matrix4x4.identity };
+            var weights = large.boneWeights;
+            weights[1].boneIndex0 = 1;
+            weights[2].boneIndex0 = 2;
+            large.boneWeights = weights;
+            var block = new MaterialPropertyBlock();
+            block.SetFloat("_UnrelatedSkinFloat", 2);
+            block.SetVector("_UnrelatedSkinProperty", Vector4.one);
+            renderer.SetPropertyBlock(block);
+            try
+            {
+                // Reuse the actual renderer property block across appearance changes.
+                foreach (var mesh in new[] { small, large, small, large })
+                {
+                    renderer.bones = mesh == small ? new[] { bones[0] } : bones;
+                    renderer.sharedMesh = mesh;
+                    using (var skin = new LovePlusNativeVertexSkin(renderer))
+                    {
+                        void Check()
+                        {
+                            skin.Publish();
+                            renderer.GetPropertyBlock(block);
+                            var rows = block.GetVectorArray("_NativeVertexBoneRows");
+                            if (rows == null || rows.Length < skin.BoneCount * 3 ||
+                                rows.Length > LovePlusNativeVertexSkin.PaletteCapacity * 3 ||
+                                block.GetFloat("_NativeVertexPath") != 1 || block.GetFloat("_UnrelatedSkinFloat") != 2 ||
+                                !block.GetVector("_UnrelatedSkinProperty").Equals(Vector4.one))
+                                throw new InvalidOperationException($"Skin property block mismatch: {skin.BoneCount} bones, {rows?.Length} rows.");
+                            var current = renderer.bones;
+                            for (var i = 0; i < current.Length; i++)
+                            for (var row = 0; row < 3; row++)
+                                if (!rows[i * 3 + row].Equals(current[i].localToWorldMatrix.GetRow(row)))
+                                    throw new InvalidOperationException("Stale bone row after skin upload.");
+                        }
+                        Check();
+                        Check();
+                        bones[0].localPosition += Vector3.up;
+                        Check();
+                        if (mesh == large)
+                        {
+                            renderer.bones = new[] { bones[2], bones[0], bones[1] };
+                            skin.Rebind();
+                            Check();
+                        }
+                    }
+                    renderer.GetPropertyBlock(block);
+                    if (block.GetFloat("_NativeVertexPath") != 0 || block.GetFloat("_UnrelatedSkinFloat") != 2 ||
+                        !block.GetVector("_UnrelatedSkinProperty").Equals(Vector4.one))
+                        throw new InvalidOperationException("Skin disposal overwrote unrelated renderer properties.");
+                    renderer.sharedMesh = null;
+                }
+                Debug.Log("LOVEPLUS_NATIVE_VERTEX_TRANSFERS_OK");
+            }
+            finally
+            {
+                Object.DestroyImmediate(renderer);
+                Object.DestroyImmediate(small);
+                Object.DestroyImmediate(large);
+            }
+        }
+
+        // A transform delta smaller than Unity's proxy threshold can still
+        // change a palette row visibly after multiplication by the bind pose.
+        private static void VerifySharedWorld()
+        {
+            var shader = Shader.Find("LovePlus/Character Unlit Cutout");
+            if (shader == null) throw new InvalidOperationException("Import the bootstrap character shaders before testing skin publication.");
+            var root = new GameObject("Shared pose");
+            var mesh = CreateReadableSkinnedTriangle("Shared skin");
+            var material = new Material(shader);
+            var bind = Matrix4x4.Scale(new Vector3(16, 1, 1));
+            mesh.bindposes = new[] { bind };
+            try
+            {
+                var owner = LovePlusNativeBoneMatrices.Bind(root);
+                root.AddComponent<LovePlusNativePresentationSpace>();
+                root.transform.localScale = Vector3.one * 2;
+                var bone = new GameObject("Shared bone").transform;
+                bone.SetParent(root.transform, false);
+                // Two renderers share the owner's presentation space. An attachment
+                // with its own adapter must not inherit the other views' scale removal.
+                var views = new SkinnedMeshRenderer[3];
+                for (var i = 0; i < views.Length; i++)
+                {
+                    var view = views[i] = new GameObject("View").AddComponent<SkinnedMeshRenderer>();
+                    view.transform.SetParent(root.transform, false);
+                    if (i == 2) view.gameObject.AddComponent<LovePlusNativePresentationSpace>();
+                    view.bones = new[] { bone };
+                    view.sharedMaterial = material;
+                    view.sharedMesh = mesh;
+                }
+                owner.Publish();
+                var world = Matrix4x4.identity;
+                world.m00 += .000003f;
+                owner.SetWorld(bone, world, false);
+                var block = new MaterialPropertyBlock();
+                foreach (var position in new[] { Vector3.zero, Vector3.right })
+                {
+                    root.transform.position = position;
+                    owner.Publish();
+                    foreach (var view in views)
+                    {
+                        var space = view.GetComponentInParent<LovePlusNativePresentationSpace>(true);
+                        var expected = owner.SkinWorld(view.bones[0], space.LightingWorld(root.transform), space) * bind;
+                        view.GetPropertyBlock(block);
+                        var rows = block.GetVectorArray("_NativeVertexBoneRows");
+                        if (rows == null || rows.Length < 3 || !rows[0].Equals(expected.GetRow(0)))
+                            throw new InvalidOperationException("Shared skin used a stale proxy pose or incorrect presentation space.");
+                    }
+                }
+            }
+            finally
+            {
+                Object.DestroyImmediate(root);
+                Object.DestroyImmediate(material);
+                Object.DestroyImmediate(mesh);
             }
         }
 

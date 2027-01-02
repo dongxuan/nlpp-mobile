@@ -15,6 +15,7 @@ namespace LovePlus.Models
         private const long MaxCachedBytes = 32L * 1024L * 1024L;
         private static readonly int EnabledId = Shader.PropertyToID("_NativeVertexPath");
         private static readonly int RowsId = Shader.PropertyToID("_NativeVertexBoneRows");
+        private static readonly Vector4[] ReservedRows = new Vector4[PaletteCapacity * 3];
 
         private sealed class CachedExpandedMesh
         {
@@ -146,8 +147,8 @@ namespace LovePlus.Models
         private readonly CachedExpandedMesh cachedEntry;
         private readonly int[] palette;
         private readonly Matrix4x4[] bindposes;
-        private readonly Vector4[] rows = new Vector4[PaletteCapacity * 3];
-        private readonly Vector4[] lastUploadedRows = new Vector4[PaletteCapacity * 3];
+        private Vector4[] rows;
+        private Vector4[] lastUploadedRows;
         private readonly MaterialPropertyBlock properties = new MaterialPropertyBlock();
         private Transform[] bones;
         private readonly LovePlusNativePresentationSpace presentationSpace;
@@ -199,7 +200,7 @@ namespace LovePlus.Models
                 cachedEntry.LastUsed = ++cacheClock;
                 expanded = cachedEntry.Expanded;
                 palette = cachedEntry.Palette;
-                renderer.sharedMesh = expanded;
+                BindExpandedMesh();
                 LovePlusModelLoadTiming.Mark(timing, "native-vertex/cache-hit");
                 return;
             }
@@ -228,7 +229,7 @@ namespace LovePlus.Models
                 };
                 ExpandedEntries.Add(cachedEntry);
                 TrimCache();
-                renderer.sharedMesh = expanded;
+                BindExpandedMesh();
                 LovePlusModelLoadTiming.Mark(timing, "native-vertex/topology-clone-hit");
                 return;
             }
@@ -361,8 +362,17 @@ namespace LovePlus.Models
             };
             ExpandedEntries.Add(cachedEntry);
             TrimCache();
-            renderer.sharedMesh = expanded;
+            BindExpandedMesh();
             LovePlusModelLoadTiming.Mark(timing, "native-vertex/prepare");
+        }
+
+        private void BindExpandedMesh()
+        {
+            // Both normal streams use compact palette indices, including index
+            // zero for unused influences. No shader reads beyond this prefix.
+            rows = new Vector4[palette.Length * 3];
+            lastUploadedRows = new Vector4[rows.Length];
+            renderer.sharedMesh = expanded;
         }
 
         public void Rebind()
@@ -371,18 +381,51 @@ namespace LovePlus.Models
             hasUploadedRows = false;
         }
 
+        // Scoped to one owner's current publication. Attached renderers can
+        // use a different presentation space, even within the same character.
+        internal struct OwnerSpaceCache
+        {
+            private LovePlusNativePresentationSpace space;
+            private Matrix4x4 world;
+            private bool valid;
+
+            public Matrix4x4 Resolve(LovePlusNativeBoneMatrices matrices, LovePlusNativePresentationSpace current)
+            {
+                if (!valid || !ReferenceEquals(space, current))
+                {
+                    var root = matrices.transform;
+                    world = current == null ? root.localToWorldMatrix : current.LightingWorld(root);
+                    space = current;
+                    valid = true;
+                }
+                return world;
+            }
+        }
+
         public void Publish(LovePlusNativeBoneMatrices matrices = null)
         {
+            var space = new OwnerSpaceCache();
+            Publish(matrices, ref space, false);
+        }
+
+        internal void Publish(LovePlusNativeBoneMatrices matrices, ref OwnerSpaceCache space,
+            bool usePublishedBones = true)
+        {
             if (renderer == null) return;
-            var ownerWorld = matrices == null ? Matrix4x4.identity : presentationSpace == null ?
-                matrices.transform.localToWorldMatrix : presentationSpace.LightingWorld(matrices.transform);
-            var activeRowCount = palette.Length * 3;
+            var hasOwner = matrices != null;
+            var ownerWorld = hasOwner ? space.Resolve(matrices, presentationSpace) : Matrix4x4.identity;
             var changed = !hasUploadedRows;
             for (var i = 0; i < palette.Length; i++)
             {
                 var index = palette[i];
-                var world = matrices != null ? matrices.SkinWorld(bones[index], ownerWorld, presentationSpace) :
-                    presentationSpace == null ? bones[index].localToWorldMatrix : presentationSpace.LightingWorld(bones[index]);
+                var bone = bones[index];
+                Matrix4x4 world;
+                if (!hasOwner)
+                    world = presentationSpace == null ? bone.localToWorldMatrix : presentationSpace.LightingWorld(bone);
+                else if (usePublishedBones)
+                    world = matrices.PublishedSkinWorld(bone, ownerWorld, presentationSpace);
+                else
+                    world = matrices.SkinWorld(bone, ownerWorld, presentationSpace);
                 var matrix = world * bindposes[index];
                 var baseRow = i * 3;
                 for (var r = 0; r < 3; r++)
@@ -395,12 +438,17 @@ namespace LovePlus.Models
             }
             if (!changed)
                 return;
-            Array.Copy(rows, 0, lastUploadedRows, 0, activeRowCount);
-            hasUploadedRows = true;
             renderer.GetPropertyBlock(properties);
             properties.SetFloat(EnabledId, 1);
+            // Unity caps later writes at the first array length on this block.
+            // Reserve all slots before sending the active prefix on a fresh binding.
+            if (!hasUploadedRows && rows.Length < ReservedRows.Length)
+                properties.SetVectorArray(RowsId, ReservedRows);
             properties.SetVectorArray(RowsId, rows);
             renderer.SetPropertyBlock(properties);
+            // Compare against the last committed block, even after unchanged frames.
+            (rows, lastUploadedRows) = (lastUploadedRows, rows);
+            hasUploadedRows = true;
         }
 
         public void Dispose()

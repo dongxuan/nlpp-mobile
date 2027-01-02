@@ -87,50 +87,70 @@ namespace LovePlus.Models
             public ushort[] Frames;
             public Value[] Values;
 
-            public float Evaluate(int channelIndex, float frame)
+            // All MOT channels of a bone share a key timeline. Keep the selected
+            // interval local to the sample so reverse seeks and shared clips are safe.
+            public readonly struct SampleWindow
             {
-                if (Frames.Length == 1 || frame <= Frames[0])
+                private readonly Value[] values;
+                private readonly int startOffset, endOffset;
+                private readonly ushort startFrame;
+                private readonly int duration;
+                public readonly int ChannelCount;
+
+                public SampleWindow(Track track, float frame)
                 {
-                    return Values[channelIndex].Scalar;
+                    this = default;
+                    var frames = track.Frames;
+                    // The native batch rejects NaN. In fallback it has no valid
+                    // interval, so use the reference pose as for an empty track.
+                    if (frames.Length == 0 || float.IsNaN(frame)) return;
+                    values = track.Values;
+                    ChannelCount = track.Channels.Length;
+                    if (frames.Length == 1 || frame <= frames[0]) return;
+                    var last = frames.Length - 1;
+                    if (frame >= frames[last])
+                    {
+                        startOffset = endOffset = last * ChannelCount;
+                        return;
+                    }
+                    var low = 0;
+                    var high = frames.Length;
+                    while (low < high)
+                    {
+                        var middle = low + (high - low) / 2;
+                        if (frames[middle] <= frame) low = middle + 1;
+                        else high = middle;
+                    }
+                    startFrame = frames[low - 1];
+                    duration = frames[low] - startFrame;
+                    endOffset = low * ChannelCount;
+                    startOffset = duration <= 0 ? endOffset : endOffset - ChannelCount;
                 }
-                var last = Frames.Length - 1;
-                if (frame >= Frames[last])
+
+                // Share only integer key indices. Storing intermediate Hermite
+                // weights in float fields changes rounding on the Mono runtime.
+                public float Evaluate(int channelIndex, float frame)
                 {
-                    return Values[last * Channels.Length + channelIndex].Scalar;
+                    var start = values[startOffset + channelIndex];
+                    if (startOffset == endOffset) return start.Scalar;
+                    var end = values[endOffset + channelIndex];
+                    var u = (frame - startFrame) / duration;
+                    if (start.Linear)
+                    {
+                        return Mathf.LerpUnclamped(start.Scalar, end.Scalar, u);
+                    }
+                    var u2 = u * u;
+                    var u3 = u2 * u;
+                    var h00 = 2f * u3 - 3f * u2 + 1f;
+                    var h10 = u3 - 2f * u2 + u;
+                    var h01 = -2f * u3 + 3f * u2;
+                    var h11 = u3 - u2;
+                    return h00 * start.Scalar + h10 * duration * start.Outgoing +
+                        h01 * end.Scalar + h11 * duration * end.Incoming;
                 }
-                var low = 0;
-                var high = Frames.Length;
-                while (low < high)
-                {
-                    var middle = low + (high - low) / 2;
-                    if (Frames[middle] <= frame) low = middle + 1;
-                    else high = middle;
-                }
-                var right = low;
-                var left = right - 1;
-                var startFrame = Frames[left];
-                var endFrame = Frames[right];
-                var duration = endFrame - startFrame;
-                if (duration <= 0)
-                {
-                    return Values[right * Channels.Length + channelIndex].Scalar;
-                }
-                var start = Values[left * Channels.Length + channelIndex];
-                var end = Values[right * Channels.Length + channelIndex];
-                var u = (frame - startFrame) / duration;
-                if (start.Linear)
-                {
-                    return Mathf.LerpUnclamped(start.Scalar, end.Scalar, u);
-                }
-                var u2 = u * u;
-                var u3 = u2 * u;
-                var h00 = 2f * u3 - 3f * u2 + 1f;
-                var h10 = u3 - 2f * u2 + u;
-                var h01 = -2f * u3 + 3f * u2;
-                var h11 = u3 - u2;
-                return h00 * start.Scalar + h10 * duration * start.Outgoing +
-                    h01 * end.Scalar + h11 * duration * end.Incoming;
             }
+
+            public SampleWindow At(float frame) => new SampleWindow(this, frame);
         }
 
         private static readonly int[] ChannelMasks =
@@ -707,8 +727,7 @@ namespace LovePlus.Models
             foreach (var value in restorePoses)
             {
                 if (value.Transform == null) continue;
-                value.Transform.localPosition = value.Position;
-                value.Transform.localRotation = value.Rotation;
+                value.Transform.SetLocalPositionAndRotation(value.Position, value.Rotation);
                 value.Transform.localScale = value.Scale;
             }
         }
@@ -736,17 +755,15 @@ namespace LovePlus.Models
             public Vector3 Scale;
             public Quaternion Rotation;
 
-            public static SampledBonePose Read(Transform bone) => new SampledBonePose
+            public static SampledBonePose Read(Transform bone)
             {
-                Position = bone.localPosition,
-                Rotation = bone.localRotation,
-                Scale = bone.localScale
-            };
+                bone.GetLocalPositionAndRotation(out var position, out var rotation);
+                return new SampledBonePose { Position = position, Rotation = rotation, Scale = bone.localScale };
+            }
 
             public void Apply(Transform bone)
             {
-                bone.localPosition = Position;
-                bone.localRotation = Rotation;
+                bone.SetLocalPositionAndRotation(Position, Rotation);
                 bone.localScale = Scale;
             }
 
@@ -777,8 +794,7 @@ namespace LovePlus.Models
                 {
                     ref readonly var pose = ref nativePoses[i];
                     var bone = boundTracks[i].Transform;
-                    bone.localPosition = pose.Position;
-                    bone.localRotation = pose.Rotation;
+                    bone.SetLocalPositionAndRotation(pose.Position, pose.Rotation);
                     bone.localScale = pose.Scale;
                 }
                 return;
@@ -788,8 +804,7 @@ namespace LovePlus.Models
             {
                 var value = boundTracks[i];
                 EvaluateManagedTrack(value, frame, out var position, out var rotation, out var scale);
-                value.Transform.localPosition = position;
-                value.Transform.localRotation = rotation;
+                value.Transform.SetLocalPositionAndRotation(position, rotation);
                 value.Transform.localScale = scale;
             }
         }
@@ -882,9 +897,10 @@ namespace LovePlus.Models
             var translation = value.BaseTranslation;
             var euler = value.BaseEuler;
             scale = value.BaseScale;
-            for (var channelIndex = 0; channelIndex < value.Track.Channels.Length; channelIndex++)
+            var window = value.Track.At(frame);
+            for (var channelIndex = 0; channelIndex < window.ChannelCount; channelIndex++)
             {
-                var scalar = value.Track.Evaluate(channelIndex, frame);
+                var scalar = window.Evaluate(channelIndex, frame);
                 switch (value.Track.Channels[channelIndex])
                 {
                     case 0: translation.x = scalar; break;

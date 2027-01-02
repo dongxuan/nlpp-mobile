@@ -18,9 +18,20 @@ namespace LovePlus.Models
         private readonly Dictionary<Transform, Matrix4x4> locals = new Dictionary<Transform, Matrix4x4>();
         private readonly Dictionary<Transform, Vector3> hairGrowthOffsets = new Dictionary<Transform, Vector3>();
         private readonly HashSet<Transform> nativeBones = new HashSet<Transform>();
-        private readonly Dictionary<Transform, Transform> proxies = new Dictionary<Transform, Transform>();
+        // A shared bone can appear in many renderer palettes. Keep the exact matrix
+        // separate from the last matrix that passed Unity's approximate TRS update gate.
+        private sealed class ProxyPose
+        {
+            public readonly Transform Proxy;
+            public Matrix4x4 Current;
+            public Matrix4x4? Applied;
+
+            public ProxyPose(Transform proxy) => Proxy = proxy;
+        }
+
+        private readonly Dictionary<Transform, ProxyPose> proxies = new Dictionary<Transform, ProxyPose>();
+        private readonly Dictionary<Transform, ProxyPose> skinPoses = new Dictionary<Transform, ProxyPose>();
         private readonly Dictionary<Transform, Transform> originals = new Dictionary<Transform, Transform>();
-        private readonly Dictionary<Transform, Matrix4x4> lastPublishedProxyWorlds = new Dictionary<Transform, Matrix4x4>();
         private readonly HashSet<SkinnedMeshRenderer> attachedRenderers = new HashSet<SkinnedMeshRenderer>();
         private readonly HashSet<SkinnedMeshRenderer> boundRenderers = new HashSet<SkinnedMeshRenderer>();
         private readonly HashSet<SkinnedMeshRenderer> rendererSet = new HashSet<SkinnedMeshRenderer>();
@@ -45,6 +56,16 @@ namespace LovePlus.Models
                 return ownerWorld * Unity(World(original));
             return presentationSpace == null ? bone.localToWorldMatrix : presentationSpace.LightingWorld(bone);
         }
+
+        // Only valid during the vertex-skin loop after all proxies have been sampled.
+        // Independent callers of SkinWorld can change the pose between publications.
+        internal Matrix4x4 PublishedSkinWorld(Transform bone, Matrix4x4 ownerWorld,
+            LovePlusNativePresentationSpace presentationSpace)
+        {
+            if (skinPoses.TryGetValue(bone, out var pose)) return ownerWorld * pose.Current;
+            return presentationSpace == null ? bone.localToWorldMatrix : presentationSpace.LightingWorld(bone);
+        }
+
         public void RegisterBones(IEnumerable<Transform> bones)
         {
             nativeBones.RemoveWhere(bone => bone == null);
@@ -147,32 +168,43 @@ namespace LovePlus.Models
         {
             // 0x69d330 changes only a node, whereas 0x201d9c explicitly
             // rebuilds descendants and following siblings from their locals.
+            var count = bone.childCount;
             if (!rebuildChildren)
-                for (var index = 0; index < bone.childCount; index++) Freeze(bone.GetChild(index));
+                for (var index = 0; index < count; index++) Freeze(bone.GetChild(index));
             worlds[bone] = value;
             if (rebuildChildren)
-                for (var index = 0; index < bone.childCount; index++) Rebuild(bone.GetChild(index));
+                RebuildChildren(bone, value, 0, count, transform);
         }
 
         private void Freeze(Transform bone)
         {
-            var value = World(bone);
-            for (var index = 0; index < bone.childCount; index++) Freeze(bone.GetChild(index));
-            worlds[bone] = value;
+            World(bone); // Cache every descendant before changing its ancestor.
+            var count = bone.childCount;
+            for (var index = 0; index < count; index++) Freeze(bone.GetChild(index));
         }
 
-        private void Rebuild(Transform bone)
+        private void RebuildChildren(Transform parent, Matrix4x4 parentWorld, int first, int count, Transform root)
         {
-            worlds[bone] = World(bone.parent) * Local(bone);
-            for (var index = 0; index < bone.childCount; index++) Rebuild(bone.GetChild(index));
+            if (parent == root) parentWorld = Matrix4x4.identity;
+            for (var index = first; index < count; index++)
+            {
+                var bone = parent.GetChild(index);
+                var world = parentWorld * Local(bone);
+                worlds[bone] = world;
+                var children = bone.childCount;
+                if (children > 0) RebuildChildren(bone, world, 0, children, root);
+            }
         }
 
         public void SetPhysicsParent(Transform child, Matrix4x4 value)
         {
             var parent = child.parent;
-            SetWorld(parent, value, false);
-            for (var index = child.GetSiblingIndex(); index < parent.childCount; index++)
-                Rebuild(parent.GetChild(index));
+            // Only earlier siblings retain the old world pose. The selected branch
+            // and all following siblings are immediately rebuilt from their locals.
+            var first = child.GetSiblingIndex();
+            for (var index = 0; index < first; index++) Freeze(parent.GetChild(index));
+            worlds[parent] = value;
+            RebuildChildren(parent, value, first, parent.childCount, transform);
         }
 
         public static Matrix4x4 SolveParentWorld(Matrix4x4 grandparentWorld,
@@ -221,10 +253,10 @@ namespace LovePlus.Models
                 if (bone == null) removedBones.Add(bone);
             foreach (var original in removedBones)
             {
-                var proxy = proxies[original];
+                var proxy = proxies[original].Proxy;
                 originals.Remove(proxy);
+                skinPoses.Remove(proxy);
                 proxies.Remove(original);
-                lastPublishedProxyWorlds.Remove(original);
                 if (proxy != null)
                 {
                     if (Application.isPlaying) Destroy(proxy.parent.gameObject);
@@ -244,16 +276,18 @@ namespace LovePlus.Models
             {
                 if (pair.Key == null) continue;
                 var unityWorld = Unity(World(pair.Key));
-                if (lastPublishedProxyWorlds.TryGetValue(pair.Key, out var previousWorld) && previousWorld == unityWorld)
-                    continue;
-                lastPublishedProxyWorlds[pair.Key] = unityWorld;
+                var pose = pair.Value;
+                pose.Current = unityWorld;
+                if (pose.Applied.HasValue && pose.Applied.Value == unityWorld) continue;
                 Factor(unityWorld, out var position, out var left, out var scale, out var right);
-                pair.Value.parent.localPosition = position;
-                pair.Value.parent.localRotation = left;
-                pair.Value.parent.localScale = scale;
-                pair.Value.localRotation = right;
+                var first = pose.Proxy.parent;
+                first.SetLocalPositionAndRotation(position, left);
+                first.localScale = scale;
+                pose.Proxy.localRotation = right;
+                pose.Applied = unityWorld;
             }
-            foreach (var skin in vertexSkins.Values) skin.Publish(this);
+            var space = new LovePlusNativeVertexSkin.OwnerSpaceCache();
+            foreach (var skin in vertexSkins.Values) skin.Publish(this, ref space);
         }
 
         // The hidden appearance transaction prepares immutable vertex streams
@@ -303,16 +337,18 @@ namespace LovePlus.Models
             {
                 var bone = bones[index];
                 if (bone == null || originals.ContainsKey(bone) || !bone.IsChildOf(transform)) continue;
-                if (!proxies.TryGetValue(bone, out var proxy))
+                if (!proxies.TryGetValue(bone, out var pose))
                 {
                     var first = new GameObject("Affine left").transform;
                     first.SetParent(proxyRoot, false);
-                    proxy = new GameObject("Affine right").transform;
+                    var proxy = new GameObject("Affine right").transform;
                     proxy.SetParent(first, false);
-                    proxies.Add(bone, proxy);
+                    pose = new ProxyPose(proxy);
+                    proxies.Add(bone, pose);
+                    skinPoses.Add(proxy, pose);
                     originals.Add(proxy, bone);
                 }
-                bones[index] = proxy;
+                bones[index] = pose.Proxy;
                 changed = true;
             }
             if (changed) renderer.bones = bones;
@@ -368,10 +404,13 @@ namespace LovePlus.Models
                     for (var k = 0; k < 3; k++) a[i, j] += (double)matrix[k, i] * matrix[k, j];
             }
             for (var sweep = 0; sweep < 16; sweep++)
+            {
+                var changed = false;
                 for (var p = 0; p < 2; p++)
                     for (var q = p + 1; q < 3; q++)
                     {
                         if (Math.Abs(a[p, q]) <= 1e-14 * (Math.Abs(a[p, p]) + Math.Abs(a[q, q]))) continue;
+                        changed = true;
                         var angle = .5 * Math.Atan2(2 * a[p, q], a[q, q] - a[p, p]);
                         var c = Math.Cos(angle);
                         var s = Math.Sin(angle);
@@ -388,6 +427,9 @@ namespace LovePlus.Models
                             a[p, k] = c * x - s * y; a[q, k] = s * x + c * y;
                         }
                     }
+                // With no rotations the next sweep would see exactly the same entries.
+                if (!changed) break;
+            }
             // Sort largest first using proper (signed) axis swaps.
             for (var p = 0; p < 2; p++)
                 for (var q = p + 1; q < 3; q++)
@@ -469,7 +511,7 @@ namespace LovePlus.Models
                 renderer.bones = bones;
             }
             ResetPose();
-            lastPublishedProxyWorlds.Clear();
+            foreach (var pose in proxies.Values) pose.Applied = null;
             boundRenderers.Clear();
             renderersDirty = true;
         }

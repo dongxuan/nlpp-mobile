@@ -30,9 +30,8 @@ namespace LovePlus.Models
         {
             for (var i = 0; i < bones.Length; i++)
             {
-                positions[i] = bones[i].localPosition;
+                bones[i].GetLocalPositionAndRotation(out positions[i], out rotations[i]);
                 scales[i] = bones[i].localScale;
-                rotations[i] = bones[i].localRotation;
             }
         }
 
@@ -41,9 +40,11 @@ namespace LovePlus.Models
             for (var i = 0; i < bones.Length; i++)
             {
                 var bone = bones[i];
-                bone.localPosition = Vector3.LerpUnclamped(positions[i], bone.localPosition, currentWeight);
+                bone.GetLocalPositionAndRotation(out var position, out var rotation);
+                bone.SetLocalPositionAndRotation(
+                    Vector3.LerpUnclamped(positions[i], position, currentWeight),
+                    Rotation(rotations[i], rotation, currentWeight));
                 bone.localScale = Vector3.LerpUnclamped(scales[i], bone.localScale, currentWeight);
-                bone.localRotation = Rotation(rotations[i], bone.localRotation, currentWeight);
             }
         }
 
