@@ -87,7 +87,18 @@ namespace LovePlus.Demo.Editor
 
                 // 2. Original whole-directory Export / Prepare / Confirm / Activate / rollback / tamper checks
                 store.Delete("save03");
-                Check(LovePlusLocalBackup.Export(src, zip) == "01、06");
+                Check(LovePlusLocalBackup.Export(src, zip, out var first) == "01、06");
+                Check(LovePlusLocalBackup.InspectArchive(zip).OccupiedCount == 2);
+                File.WriteAllText(Path.Combine(src, "save-select-cache.json"), "{}");
+                LovePlusLocalBackup.Export(src, zip + ".second", out var unchanged);
+                Check(first == unchanged, "Transient cache changed backup fingerprint");
+                var extra = Path.Combine(src, "backup-test.bin");
+                File.WriteAllText(extra, "A");
+                LovePlusLocalBackup.Export(src, zip + ".third", out var changed);
+                File.WriteAllText(extra, "B");
+                LovePlusLocalBackup.Export(src, zip + ".fourth", out var sameSize);
+                Check(first != changed && changed != sameSize, "Backup missed content change");
+                File.Delete(extra);
                 Check(LovePlusLocalBackup.Prepare(dst, zip) == "01、06");
                 LovePlusLocalBackup.Cancel(dst);
                 Check(!LovePlusLocalBackup.Pending(dst) && File.Exists(Path.Combine(dst, "save02.json")));
