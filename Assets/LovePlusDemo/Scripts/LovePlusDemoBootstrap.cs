@@ -8283,6 +8283,15 @@ namespace LovePlus.Demo
                     $"LOVEPLUS_CHARACTER_VISIBILITY: visible={visible}, " +
                     $"arguments=[{string.Join(",", arguments)}]");
             };
+            scenarioPresentation.SkinshipLowerMotionResolver = girl =>
+            {
+                if (IsExternalFashionSurfaceActive() && scenarioFashionSession?.IsActive == true)
+                    return scenarioFashionSession.SelectedStoryGirl == girl && scenarioFashionSession.IsModelTaskReady
+                        ? scenarioFashionSession.MotionRegions?.SkinshipLowerMotion : null;
+                var embedded = characterPresentation?.EmbeddedMotion;
+                return embedded != null && embedded.CharacterAxis == LovePlusCharacterAxes.PresentationAxisFromStoryGirl(girl)
+                    ? embedded.Regions.SkinshipLowerMotion : null;
+            };
             scenarioPresentation.MotionRegionControlRequested +=
                 (region, arguments) =>
                 {

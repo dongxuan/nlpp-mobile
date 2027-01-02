@@ -340,6 +340,7 @@ namespace LovePlus.Demo
         public LovePlusNativeMotionManagerState MotionManager => motionManager;
         private LovePlusNativeMotionOwnerState suspendedOwner;
         private string[] suspendedPreviousResources;
+        private bool suspendedArmCorrection;
         private float currentMotionElapsedSeconds;
         private int loadGeneration;
         private int selectedGirl;
@@ -470,6 +471,8 @@ namespace LovePlus.Demo
         public uint QueuedMotionSelector => motionQueue.QueuedSelector;
         public bool IsMotionComplete => appearancePendingCount == 0 && delayedMotion == null && !motionQueue.HasQueued &&
             (bodyOwner?.Complete ?? motionQueue.IsComplete);
+        public bool IsMotionNaturallyComplete => !IsAppearanceLoading && !motionNeedsRebind &&
+            delayedMotion == null && !motionQueue.HasQueued && (bodyOwner?.NaturallyComplete ?? motionQueue.IsComplete);
         // 0x231438 -> 0x1fceb0 writes the actor manager's +0x1c6.
         // L+ owns activity continuation and disables the generic standby return.
         public void SetAutomaticMotionReturn(bool enabled)
@@ -2066,6 +2069,8 @@ namespace LovePlus.Demo
             try
             {
                 StartPackedMotionPhase();
+                motionPoseBlend?.PrepareArmTransition(outgoingMotionPlayers[0], motionPlayer,
+                    bodyOwner.PreviousFrame, motionRegions?.States[0].Selector ?? 0);
                 motionRegions?.NotifyAutomaticBody(motionPlayer?.Entry.id, request.BlendMilliseconds,
                     outgoingMotionPlayers?.FirstOrDefault()?.Entry.id, bodyOwner.Frame, bodyOwner.PreviousFrame);
                 motionPoseBlend?.Apply(0f);
@@ -2237,6 +2242,7 @@ namespace LovePlus.Demo
                 previousBody?.Entry.id, previousBody?.CurrentFrame ?? 0,
                 previousBody == null ? 0 : 1f - Mathf.Clamp01(motionBlendElapsedSeconds / motionBlendDurationSeconds),
                 packedMotionGeneration, physics != null && physics.HasPart(2));
+            motionPoseBlend?.ApplyArmTransition();
             physics?.SetPartAnimationDriven(2, motionRegions?.SkirtAnimationDriven == true);
             if (appearanceAwaitingFirstMotion && !HasPendingFirstPose)
                 PublishAppearance(samplePose: false);
@@ -2264,8 +2270,8 @@ namespace LovePlus.Demo
             if (delayedMotion != null)
             {
                 motionDelayRemainingSeconds -= Mathf.Max(0f, deltaSeconds);
-                if (motionDelayRemainingSeconds <= 0f && outgoingMotionPlayers == null &&
-                    !delayedMotion.WaitsForScriptModelTask)
+                if (motionDelayRemainingSeconds <= 0f && IsModelTaskReady &&
+                    outgoingMotionPlayers == null && motionRegions?.IsTransitioning != true)
                 {
                     var request = delayedMotion;
                     delayedMotion = null;
@@ -2576,8 +2582,10 @@ namespace LovePlus.Demo
                     {
                         outgoingMotionPlayers = suspendedPreviousResources.Select(CreateRegionMotionPlayer).ToArray();
                         motionPoseBlend = new LovePlusNativePoseBlend(loaded.Container);
+                        motionPoseBlend.RestoreArmTransition(outgoingMotionPlayers[0], motionPlayer, suspendedArmCorrection);
                     }
                     SampleNativeBodyPose();
+                    motionPoseBlend?.ApplyArmTransition();
                     currentMotionElapsedSeconds = suspendedElapsed;
                     if (applyFace) CommitQueuedFace();
                 }
@@ -2968,7 +2976,7 @@ namespace LovePlus.Demo
             publishedClothSources = null;
             bodyReplacesHands = LovePlusNativeAssemblyPolicy.ModelReplacesHands(BaselineModelIdentities()["body"]);
             if (motionRegions == null) motionRegions = new LovePlusNativeMotionRegionPlayer();
-            motionRegions.Bind(loaded.Container, CreateRegionMotionPlayer, nativeSkirt: true);
+            motionRegions.RebindVisual(loaded.Container, CreateRegionMotionPlayer, nativeSkirt: true);
             var retainedFace = gazeState.HasFace;
             var retainedMouth = gazeState.Mouth.Selected != null;
             loaded.Presentation.UseGazeState(gazeState);
@@ -3035,6 +3043,7 @@ namespace LovePlus.Demo
                 suspendedElapsed = currentMotionElapsedSeconds;
                 suspendedOwner = bodyOwner;
                 suspendedPreviousResources = outgoingMotionPlayers?.Select(player => player.Entry.id).ToArray();
+                suspendedArmCorrection = motionPoseBlend?.CorrectsLeftArm == true;
                 suspendedPhaseTimes = new[] { motionPlayer.NormalizedTime }
                     .Concat(auxiliaryPlayers.Select(value => value.NormalizedTime)).ToArray();
             }
@@ -3962,15 +3971,19 @@ namespace LovePlus.Demo
             {
                 return;
             }
-            motionRegions?.Unbind();
+            // Clear and actor changes dispose the owner first. Only the visual is replaced here.
+            motionRegions?.DetachVisual();
             loaded.Presentation.MotionRegionControlRequested -= SetMotionRegionControl;
             loaded.Presentation.NativeBodyMotionStarted -= PublishNativeMotionStart;
             RetireVisual(loaded);
             loaded = null;
         }
 
-        private void PublishNativeMotionStart(int motionListIndex) =>
+        private void PublishNativeMotionStart(int motionListIndex)
+        {
+            boundMotion?.RecordStart(motionListIndex);
             NativeBodyMotionStarted?.Invoke(motionListIndex);
+        }
 
         private LovePlusAnimationRuntimePlayer CreateRegionMotionPlayer(string id)
         {

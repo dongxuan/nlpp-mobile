@@ -81,6 +81,7 @@ namespace LovePlus.Scenario
             IsQueued = queued;
             AppendToQueue = appendToQueue;
             ScriptProcess = scriptProcess;
+            scriptVersion = scriptProcess?.MotionRequestVersion ?? 0;
             int ArgumentFromTop(int offset, int fallback) => Arguments.Count > offset
                 ? unchecked((int)Arguments[Arguments.Count - 1 - offset]) : fallback;
             // Script IR reverses business arguments. The two opcodes have
@@ -103,9 +104,11 @@ namespace LovePlus.Scenario
         public int PostTransitionWaitMilliseconds { get; }
         public ScenarioRuntime ScriptProcess { get; }
 
-        // Original VM state7 can publish a ready model before the actor's
-        // next sample. Let the continuation register 751 before that sample.
-        public bool WaitsForScriptModelTask =>
-            ScriptProcess?.PendingTicket?.MotionWaitKind == ScenarioMotionWaitKind.ModelTask;
+        private readonly uint scriptVersion;
+
+        internal void RecordStart(int motionListIndex)
+        {
+            if (!IsQueued) ScriptProcess?.RecordModelTaskStart(scriptVersion, motionListIndex);
+        }
     }
 }

@@ -51,6 +51,7 @@ namespace LovePlus.Scenario
         public bool HasQueued => queue.HasQueued;
         public uint QueuedSelector => queue.QueuedSelector;
         public bool Complete => delayed == null && !queue.HasQueued && (Owner?.Complete ?? true);
+        public bool NaturallyComplete => delayed == null && !queue.HasQueued && (Owner?.NaturallyComplete ?? true);
         public bool PollMotionCompletion(bool requestRelease)
         {
             if (delayed != null) return false;
@@ -107,14 +108,20 @@ namespace LovePlus.Scenario
                 .Where(bone => identities.ContainsKey(bone.name)).GroupBy(bone => identities[bone.name])
                 .ToDictionary(group => group.Key, group => group.First());
             reference = bones.Values.Select(Pose.Read).ToArray();
-            Regions.Bind(root, Create, nativeSkirt: true);
+            Regions.RebindVisual(root, Create, nativeSkirt: true);
             if (oldPrimary != null) player = Create(oldPrimary);
             if (oldPrevious != null)
             {
                 previous = Create(oldPrevious);
+                var correctArm = blend?.CorrectsLeftArm == true;
                 blend = new LovePlusNativePoseBlend(root);
+                blend.RestoreArmTransition(previous, player, correctArm);
             }
-            if (Owner != null) Sample();
+            if (Owner != null)
+            {
+                Sample();
+                blend?.ApplyArmTransition();
+            }
         }
 
         private void RestoreReference()
@@ -217,6 +224,7 @@ namespace LovePlus.Scenario
             queue.Cancel();
             delayed = null;
             Owner = null;
+            blend = null;
             target = null;
             returningToStandby = false;
             manager = new LovePlusNativeMotionManagerState();
@@ -298,6 +306,7 @@ namespace LovePlus.Scenario
             phase = 0;
             generation++;
             BindPhase();
+            blend?.PrepareArmTransition(previous, player, Owner.PreviousFrame, Regions.States[0].Selector);
             Regions.NotifyAutomaticBody(player.Entry.id, request.BlendMilliseconds,
                 previous?.Entry.id, Owner.Frame, Owner.PreviousFrame);
             if (request.ScriptProcess == null)
@@ -311,6 +320,7 @@ namespace LovePlus.Scenario
             ConsumeQueuedFaceOnStart = request.IsQueued || returningToStandby;
             ReturningToStandbyOnStart = returningToStandby;
             returningToStandby = false;
+            request.RecordStart(target.native_motion_list_index);
             MotionStarted?.Invoke(request.Selector);
         }
 
@@ -328,7 +338,7 @@ namespace LovePlus.Scenario
             if (delayed != null)
             {
                 delay -= seconds * 1000;
-                if (delay <= 0 && Owner?.Blending != true && !delayed.WaitsForScriptModelTask)
+                if (delay <= 0 && IsModelTaskReady && Owner?.Blending != true && !Regions.IsTransitioning)
                 {
                     var request = delayed;
                     delayed = null;
@@ -358,6 +368,7 @@ namespace LovePlus.Scenario
             }
             Regions.Tick(seconds, player?.Entry.id, Owner?.Frame ?? 0, Owner?.Blending == true,
                 previous?.Entry.id, Owner?.PreviousFrame ?? 0, Owner?.PreviousWeight ?? 0, generation, true);
+            blend?.ApplyArmTransition();
             root.GetComponent<LovePlusNativePhysicsController>()?.SetPartAnimationDriven(2, Regions.SkirtAnimationDriven);
             FrameEnded?.Invoke(delayed != null);
         }
@@ -390,6 +401,7 @@ namespace LovePlus.Scenario
             Sample();
             Regions.Tick(0, player.Entry.id, Owner.Frame, Owner.Blending, previous?.Entry.id,
                 Owner.PreviousFrame, Owner.PreviousWeight, generation, true);
+            blend?.ApplyArmTransition();
         }
 
         private void DisposePlayer(ref LovePlusAnimationRuntimePlayer value)

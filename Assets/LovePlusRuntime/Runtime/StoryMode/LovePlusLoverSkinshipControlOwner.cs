@@ -139,6 +139,7 @@ namespace LovePlus.Scenario
         public LovePlusLegacyReactionState OrdinaryReaction { get; } = new LovePlusLegacyReactionState();
         public LovePlusLegacyReactionState LegacyReaction => OrdinaryReaction;
         public int Situation { get; private set; } = 1;
+        private bool situationResolved;
         public sbyte SkinshipSituation { get; private set; }
         public bool InterruptEnabled { get; private set; }
         public bool? InterruptSpecialSetting { get; private set; }
@@ -183,6 +184,30 @@ namespace LovePlus.Scenario
         public void SetSituation(uint situation)
         {
             Situation = situation == 0 ? 1 : situation == 1 ? 3 : situation == 2 ? 2 : situation == 3 ? 4 : 0;
+            situationResolved = Situation != 0;
+            RecheckLowerMotion();
+        }
+
+        internal void ClearResolvedSituation()
+        {
+            Situation = 1;
+            situationResolved = false;
+        }
+
+        internal void RecheckLowerMotion()
+        {
+            if (!disposed && situationResolved)
+                OrdinaryReaction.NaughtyTasks.RefreshLowerMotion(OrdinaryReaction.Mode, Situation);
+        }
+
+        internal void StartLowerMotion(uint girl, IScenarioSkinshipLowerMotionSource source)
+        {
+            var mode = OrdinaryReaction.Mode;
+            var tasks = OrdinaryReaction.NaughtyTasks;
+            if (disposed || !situationResolved || lover?.IsActive != true || girl != lover.GirlId ||
+                (mode != 1 && mode != 2) || tasks.Occupied) return;
+            var task = source?.ResolveSkinshipLowerMotion(girl)?.BeginSkinship(Situation);
+            if (task != null) tasks.BindLowerMotion(mode, task);
         }
         public void InitializeInterrupt()
         {

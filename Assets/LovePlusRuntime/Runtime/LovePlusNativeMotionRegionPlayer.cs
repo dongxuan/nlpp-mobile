@@ -77,6 +77,10 @@ namespace LovePlus.Models
         private LovePlusNativeSkirtState skirt;
         public LovePlusNativeAutoUpperState AutomaticUpper { get; }
         public LovePlusNativeMotionRegionState[] States { get; }
+        public bool IsTransitioning => States[0].Transitioning || States[1].Transitioning;
+        // A delayed 595 already owns the next lower selection.
+        public LovePlusNativeMotionRegionState SkinshipLowerMotion =>
+            root != null && root.activeInHierarchy && factory != null && requests[1] == null ? States[1] : null;
         public bool HasPendingRequest => requests[0] != null || requests[1] != null;
         public bool SkirtAnimationDriven => skirt?.AnimationDriven == true;
         public LovePlusNativeMotionRegionState.Descriptor SkirtDescriptor => skirt?.Descriptor;
@@ -127,7 +131,14 @@ namespace LovePlus.Models
 
         public void Bind(GameObject root, Func<string, LovePlusAnimationRuntimePlayer> factory, bool nativeSkirt = false)
         {
-            Unbind();
+            States[1].EndSkinship();
+            RebindVisual(root, factory, nativeSkirt);
+        }
+
+        // A replacement visual for the same actor keeps the lower task and its saved selector.
+        internal void RebindVisual(GameObject root, Func<string, LovePlusAnimationRuntimePlayer> factory, bool nativeSkirt)
+        {
+            DetachVisual();
             this.root = root;
             this.factory = factory;
             if (nativeSkirt && skirt == null) skirt = new LovePlusNativeSkirtState();
@@ -339,6 +350,12 @@ namespace LovePlus.Models
         }
 
         public void Unbind()
+        {
+            States[1].EndSkinship();
+            DetachVisual();
+        }
+
+        internal void DetachVisual()
         {
             InvalidateControllerBindings();
             root = null;

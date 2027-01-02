@@ -163,11 +163,13 @@ namespace LovePlus.Scenario
             }, replace: true);
             commands.Register(862, context =>
             {
-                var process = Process(context);
+                var process = LovePlusScriptProcessCommands.GetProcess(context.Runtime);
                 if (process?.HasInteractionOwner != true) return ScenarioCommandResult.Completed((uint)context.Arguments.Count);
                 var child = process.InteractionLegacyState;
                 if (child != null)
                 {
+                    // A fallback controller mode alone does not identify an active interaction.
+                    process.StartLowerMotion(context, presentation as IScenarioSkinshipLowerMotionSource);
                     if (child.Mode != 1 && child.Mode != 2)
                         child.Mode = (byte)((context.Arguments.Count > 0 ? context.Arguments[0] : 0u) == 0u ? 1 : 2);
                     child.Success = 0;
@@ -179,7 +181,8 @@ namespace LovePlus.Scenario
             }, replace: true);
             commands.Register(863, context =>
             {
-                var process = Process(context);
+                var process = LovePlusScriptProcessCommands.GetProcess(context.Runtime);
+                process?.SkinshipControl?.RecheckLowerMotion();
                 return ScenarioCommandResult.Completed(process?.HasInteractionOwner == true ? 1u : (uint)context.Arguments.Count);
             }, replace: true);
             commands.Register(865, ExecuteNaughtyStatus, replace: true);

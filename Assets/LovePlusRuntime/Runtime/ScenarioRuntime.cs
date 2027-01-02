@@ -166,10 +166,30 @@ namespace LovePlus.Scenario
         // ScriptProcess+306/+2a4. Only a matching 0x7c start message clears it.
         public bool MotionStartPending { get; private set; }
         private int motionStartFilter;
+        // A ready actor can start while 50 still holds its model ticket. Only
+        // that request can leave a receipt for 751 in the resumed VM slice.
+        internal uint MotionRequestVersion { get; private set; }
+        private int? modelTaskStart;
+
+        internal void BeginMotionRequest()
+        {
+            MotionRequestVersion++;
+            modelTaskStart = null;
+        }
+
+        internal void RecordModelTaskStart(uint version, int index)
+        {
+            if (version == MotionRequestVersion && index >= 0 &&
+                PendingTicket?.MotionWaitKind == ScenarioMotionWaitKind.ModelTask)
+                modelTaskStart = index;
+        }
+
         internal void ArmMotionStart(int raw)
         {
             motionStartFilter = raw < 0 ? -1 : 0;
             MotionStartPending = true;
+            if (modelTaskStart is int index) ObserveNativeMotionStart(index);
+            modelTaskStart = null;
         }
 
         public void ObserveNativeMotionStart(int motionListIndex)
@@ -252,6 +272,7 @@ namespace LovePlus.Scenario
                 throw new InvalidOperationException("Cannot replace an active ScenarioRuntime execution.");
             }
 
+            BeginMotionRequest();
             LovePlusProcessPersonEyesCommands.BeginRoot(this);
             slots.Reset(arguments);
             CallingNameVoice?.ResetProcess();
@@ -979,6 +1000,8 @@ namespace LovePlus.Scenario
             var sourceOffset = RequireOperationSourceOffset(operation);
             if (result.IsSuspended)
             {
+                // A later suspension, even with the same selector, starts a new wait.
+                modelTaskStart = null;
                 PendingTicket = result.Ticket;
                 pendingResultSourceOffset = sourceOffset;
                 pendingNativeReturnValue = result.ReturnValue;

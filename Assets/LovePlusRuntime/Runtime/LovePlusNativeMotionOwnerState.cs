@@ -33,6 +33,12 @@ namespace LovePlus.Scenario
         public bool Complete => !Blending && !HasPrevious &&
             (Count == 4 ? Phase == 1 && Ended : Phase == Count && Ended && Release);
 
+        // Complete is the script's hand-off point. Entering the last phase can
+        // carry the preceding phase's end bit, even at frame zero of the tail.
+        // A looping hold or a four-phase cycle needs an explicit exit policy.
+        public bool HasNaturalEnd => Count == 3 || (Count == 1 && PropertyRaw != 1);
+        public bool NaturallyComplete => HasNaturalEnd && Complete && Frame >= duration(Phase);
+
         public LovePlusNativeMotionOwnerState(int propertyRaw, Func<int, int> duration,
             int phase = 1, float frame = 0)
         {

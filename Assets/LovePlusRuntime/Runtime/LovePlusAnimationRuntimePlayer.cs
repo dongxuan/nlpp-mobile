@@ -696,6 +696,45 @@ namespace LovePlus.Models
             Sample();
         }
 
+        // Sample just the requested binding without advancing the clip or publishing a pose.
+        [ThreadStatic] private static LovePlusNativeAnimationBridge.NativeBoundTrack[] probeBinding;
+        [ThreadStatic] private static LovePlusNativeAnimationBridge.NativeUnityPose[] probePose;
+
+        internal bool TrySampleTransitionJoint(int id, float frame, out Transform bone, out Quaternion rotation)
+        {
+            bone = null;
+            rotation = Quaternion.identity;
+            if (disposed || mot == null) return false;
+            for (var i = 0; i < boundTracks.Count; i++)
+            {
+                var value = boundTracks[i];
+                if (value.Track.BoneId != id) continue;
+                // Track zero is the missing-track sentinel, even if earlier tracks did not bind.
+                if (value.TrackIndex == 0 || value.Transform == null) return false;
+                var name = value.Transform.name;
+                if (!name.StartsWith("bone_", StringComparison.Ordinal) || ParseSlot(name) <= 0) return false;
+
+                frame = Mathf.Clamp(frame, 0f, DurationFrames);
+                if (mot.HasNativeHandle && LovePlusNativeAnimationBridge.IsActive)
+                {
+                    // Player builds omit managed curves when the native MOT parser succeeds.
+                    probeBinding ??= new LovePlusNativeAnimationBridge.NativeBoundTrack[1];
+                    probePose ??= new LovePlusNativeAnimationBridge.NativeUnityPose[1];
+                    probeBinding[0] = nativeBindings[i];
+                    if (!LovePlusNativeAnimationBridge.TrySampleMotBatch(mot.NativeHandle, frame, probeBinding, 1, probePose))
+                        return false;
+                    rotation = probePose[0].Rotation;
+                }
+                else
+                {
+                    EvaluateManagedTrack(value, frame, out _, out rotation, out _);
+                }
+                bone = value.Transform;
+                return true;
+            }
+            return false;
+        }
+
         public void ReadReferencePose(Action<Transform, Vector3, Quaternion, Vector3> publish)
         {
             foreach (var pose in restorePoses)

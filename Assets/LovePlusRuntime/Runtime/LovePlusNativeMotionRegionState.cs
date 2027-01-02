@@ -23,6 +23,10 @@ namespace LovePlus.Models
 
         private readonly string[] resources;
         private readonly Func<string, int> duration;
+        private string currentBody;
+        private float currentFrame;
+        private LovePlusSkinshipLowerMotion skinship;
+        private float activeBlendMilliseconds;
         public int Selector { get; private set; }
         public float DurationMilliseconds { get; private set; }
         public float ElapsedMilliseconds { get; private set; }
@@ -54,6 +58,31 @@ namespace LovePlus.Models
         {
             if (selector < 0 || selector >= resources.Length)
                 throw new ArgumentOutOfRangeException(nameof(selector), "No original region resource exists.");
+            // An explicit selection owns the result, even if it repeats the
+            // current automatic selector. The retiring task must not undo it.
+            skinship = null;
+            SelectCore(selector, blendMilliseconds, baseResource, baseFrame);
+        }
+
+        internal LovePlusSkinshipLowerMotion BeginSkinship(int situation)
+        {
+            if (skinship != null || (uint)Selector >= resources.Length || resources.Length < 4) return null;
+            skinship = new LovePlusSkinshipLowerMotion(this, Selector);
+            skinship.Refresh(situation);
+            return skinship;
+        }
+
+        internal void SelectSkinship(LovePlusSkinshipLowerMotion owner, int selector, bool release)
+        {
+            if (!ReferenceEquals(owner, skinship)) return;
+            if (release) skinship = null;
+            SelectCore(selector, 1000, currentBody, currentFrame);
+        }
+
+        internal void EndSkinship() => skinship?.Dispose();
+
+        private void SelectCore(int selector, float blendMilliseconds, string baseResource, float baseFrame)
+        {
             if (selector == Selector) return;
             if (selector == 0)
             {
@@ -61,6 +90,7 @@ namespace LovePlus.Models
                 Descriptors[2] = blendMilliseconds > 0 && old != null ?
                     Create(baseResource, old, baseFrame) : null;
                 Transitioning = Descriptors[2] != null;
+                activeBlendMilliseconds = blendMilliseconds;
                 if (Transitioning) Descriptors[2].Weight = 1;
                 Descriptors[0] = Descriptors[1] = null;
                 Pending = false;
@@ -73,6 +103,7 @@ namespace LovePlus.Models
 
         internal void RecordLowerSelectorWithoutResource(int selector, float blendMilliseconds)
         {
+            skinship = null;
             if (selector == Selector) return;
             Selector = selector;
             DurationMilliseconds = blendMilliseconds;
@@ -83,6 +114,8 @@ namespace LovePlus.Models
 
         public void Tick(float milliseconds, string baseResource, float baseFrame, bool bodyBlending)
         {
+            currentBody = baseResource;
+            currentFrame = baseFrame;
             if (Pending && !Transitioning && !bodyBlending)
             {
                 var incoming = resources[Selector];
@@ -105,6 +138,7 @@ namespace LovePlus.Models
                     }
                     else Descriptors[0] = Descriptors[1] = null;
                     Transitioning = true;
+                    activeBlendMilliseconds = DurationMilliseconds;
                     ElapsedMilliseconds = 0;
                     foreach (var descriptor in Descriptors)
                         if (descriptor != null) descriptor.Weight = 1;
@@ -113,9 +147,12 @@ namespace LovePlus.Models
             }
             var frames = milliseconds * 30f * .001f;
             if (Transitioning || Selector != 0) Advance(Descriptors[2], frames, 1);
-            if (ElapsedMilliseconds >= DurationMilliseconds) return;
+            // A queued selection can have a different duration (including
+            // zero). Finish the live blend on its own clock before starting it.
+            var durationMs = Transitioning ? activeBlendMilliseconds : DurationMilliseconds;
+            if (ElapsedMilliseconds >= durationMs) return;
             ElapsedMilliseconds += milliseconds;
-            if (ElapsedMilliseconds >= DurationMilliseconds)
+            if (ElapsedMilliseconds >= durationMs)
             {
                 if (Transitioning)
                 {
@@ -128,7 +165,7 @@ namespace LovePlus.Models
             }
             else
             {
-                var weight = 1f - ElapsedMilliseconds / DurationMilliseconds;
+                var weight = 1f - ElapsedMilliseconds / durationMs;
                 if (Descriptors[2] != null) Descriptors[2].Weight = weight;
                 for (var slot = 0; slot < 2; slot++)
                 {

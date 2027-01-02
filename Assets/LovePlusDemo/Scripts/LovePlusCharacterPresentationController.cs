@@ -248,6 +248,7 @@ namespace LovePlus.Demo
             : pendingMotions.Peek().Selector);
         public bool IsMotionComplete => embeddedMotion?.Complete ??
             (pendingMotions.Count == 0 && (currentMotionTarget == null || bodyMotionHeldAtEnd));
+        public bool IsMotionNaturallyComplete => embeddedMotion?.NaturallyComplete ?? IsMotionComplete;
         public bool IsMotionStartPending => embeddedMotion?.HasDelayedStart == true;
         public event Action<int> NativeBodyMotionStarted;
         public bool IsModelTaskReady => embeddedMotion?.IsModelTaskReady ?? true;

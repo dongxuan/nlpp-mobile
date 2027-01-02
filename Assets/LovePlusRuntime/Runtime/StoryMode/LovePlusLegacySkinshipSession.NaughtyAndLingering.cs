@@ -108,9 +108,13 @@ namespace LovePlus.Scenario
 
         private ScenarioCommandResult ExecuteNaughtyStart(NativeCommandContext context)
         {
-            LovePlusScriptProcessCommands.GetProcess(context.Runtime)?.ClearLegacyInterrupt();
+            var process = LovePlusScriptProcessCommands.GetProcess(context.Runtime);
+            process?.ClearLegacyInterrupt();
             CancelLingeringWait();
             State.NaughtyTasks.Retire();
+
+            if (ReferenceEquals(process?.InteractionLegacyState, State))
+                process.StartLowerMotion(context, host as IScenarioSkinshipLowerMotionSource);
 
             // Resolve D3 (Mode 1) vs D4 (Mode 2): preserve captured ordinary controller 1/2 if set,
             // otherwise derive from 862's first argument (0 -> Mode 1, non-zero -> Mode 2).
@@ -143,7 +147,8 @@ namespace LovePlus.Scenario
             naughtyWaitPending = false;
 
             var slotHandle = new NaughtyTaskSlotHandle(this, activeMode);
-            State.NaughtyTasks.Retire();
+            // Keep the lower track acquired by 862 across deferred input startup.
+            State.NaughtyTasks.RetireControllers();
             if (activeMode == 1)
             {
                 State.NaughtyTasks.BindFirst(slotHandle);

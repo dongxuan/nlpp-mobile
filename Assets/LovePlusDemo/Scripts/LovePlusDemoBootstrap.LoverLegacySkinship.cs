@@ -439,7 +439,8 @@ namespace LovePlus.Demo
         private sealed partial class LegacySkinshipPresentation : LovePlusLegacySkinshipSession.IKissHost,
             LovePlusLegacySkinshipSession.IHoldKissHost, LovePlusLegacySkinshipSession.ICountWindowHost,
             LovePlusLegacySkinshipSession.ICountWindowReveal, LovePlusLegacySkinshipSession.IModelPresence,
-            LovePlusLegacySkinshipSession.IManagerReadiness, LovePlusLegacySkinshipSession.IFacePresetSource, IDisposable
+            LovePlusLegacySkinshipSession.IManagerReadiness, LovePlusLegacySkinshipSession.IFacePresetSource,
+            IScenarioSkinshipLowerMotionSource, IDisposable
         {
             private readonly LovePlusDemoBootstrap demo;
             private readonly Func<LovePlusLegacySkinshipSession> currentSession;
@@ -455,6 +456,8 @@ namespace LovePlus.Demo
             private Texture2D[] effects;
             private LovePlusLegacyKissCountPresenter countWindow;
             private double milliseconds;
+            public Models.LovePlusNativeMotionRegionState ResolveSkinshipLowerMotion(uint storyGirl) =>
+                demo.scenarioPresentation?.ResolveSkinshipLowerMotion(storyGirl);
             public bool LegacyManagerReady => control.Resources != null && demo.loverRenewalParent != null &&
                 ReferenceEquals(demo.scenarioDriver?.Runtime, demo.loverRenewalParent);
             public void RevealLegacyCountWindow() => countWindow?.Reveal();

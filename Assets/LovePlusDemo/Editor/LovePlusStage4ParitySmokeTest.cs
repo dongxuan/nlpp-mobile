@@ -23,8 +23,11 @@ namespace LovePlus.Demo.Editor
             Debug.Log("LOVEPLUS_STAGE4_PARITY_SMOKE_OK");
         }
 
-        private sealed class FakeLegacySkinshipHost : LovePlusLegacySkinshipSession.IHost
+        private sealed class FakeLegacySkinshipHost : LovePlusLegacySkinshipSession.IHost, IScenarioSkinshipLowerMotionSource
         {
+            public readonly LovePlusNativeMotionRegionState Lower =
+                new LovePlusNativeMotionRegionState(new[] { null, "seatA", "seatB", "walk", "manual" }, _ => 100);
+            public LovePlusNativeMotionRegionState ResolveSkinshipLowerMotion(uint storyGirl) => storyGirl == 0 ? Lower : null;
             public bool Ready { get; set; } = true;
             public long Milliseconds { get; set; } = 1000;
             public bool PollMotionCompletion() => false;
@@ -101,8 +104,10 @@ namespace LovePlus.Demo.Editor
 
             var liveState = new ScenarioGameState(1);
             var liveRegistry = LovePlusNativeCommands.CreateDefault(sink);
-            new LovePlusLoverScriptProcessState(0, control).Configure(liveRegistry);
-            var liveRuntime = new ScenarioRuntime(liveState, liveRegistry) { RejectGenericPortableCommands = true };
+            var liveProcess = new LovePlusLoverScriptProcessState(0, control);
+            liveProcess.Configure(liveRegistry);
+            var liveRuntime = new ScenarioRuntime(liveState, liveRegistry)
+                { RejectGenericPortableCommands = true, LoverScriptProcess = liveProcess };
             session.BindRegisteredWaits();
             session.Configure(liveRegistry, liveRuntime);
 
@@ -127,6 +132,23 @@ namespace LovePlus.Demo.Editor
 
             LiveExec(liveRuntime, 864u);
             Need(!session.IsNaughtyActive, "864 nskspEnd did not retire naughty slot.");
+
+            foreach (byte mode in new byte[] { 1, 2 })
+            {
+                reaction.Mode = mode;
+                fakeHost.Lower.Select(4, 0, null, 0);
+                liveProcess.SetSituation(2);
+                LiveExec(liveRuntime, 862u, 0u, 0u);
+                LiveExec(liveRuntime, 863u);
+                Need(fakeHost.Lower.Selector == 1 && fakeHost.InputActive && session.PollRegisteredWait(liveRuntime, 863u),
+                    "The lower track and touch wait must coexist after deferred startup.");
+                liveProcess.SetSituation(3);
+                Need(fakeHost.Lower.Selector == 2 && session.SubmitNaughtyTap(1) && !session.PollRegisteredWait(liveRuntime, 863u),
+                    "Changing seats interrupted the active touch task.");
+                LiveExec(liveRuntime, 864u);
+                Need(!fakeHost.InputActive && !session.IsNaughtyActive && fakeHost.Lower.Selector == 4,
+                    "Ending the interaction did not release input and restore the manual pose.");
+            }
 
             LiveExec(liveRuntime, 218u);
             Need(lingeringReenabledCount == 1 && session.IsLingeringActive,

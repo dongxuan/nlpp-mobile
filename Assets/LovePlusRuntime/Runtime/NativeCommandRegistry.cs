@@ -1487,6 +1487,7 @@ namespace LovePlus.Scenario
             NativeCommandContext context, IScenarioPresentationSink presentation, bool force)
         {
             var count = context.Arguments.Count;
+            context.Runtime.BeginMotionRequest();
             if (count == 0 || !TryGetObservedScriptProcess(context, out _)) return;
             var selector = unchecked((short)context.RequireLastArgument());
             context.Runtime.MotionTaskSelector = selector;
