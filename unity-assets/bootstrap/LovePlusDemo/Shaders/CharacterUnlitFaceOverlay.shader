@@ -78,6 +78,7 @@ Shader "LovePlus/Character Unlit Face Overlay"
             #pragma target 3.0
             #pragma multi_compile_fog
             #pragma multi_compile_local _ _NATIVE_HW_SAMPLER
+            #pragma multi_compile_local_fragment _ _NATIVE_ACTOR_UNCLIPPED _NATIVE_ACTOR_DETAIL _NATIVE_ACTOR_DETAIL_UNCLIPPED
             #pragma multi_compile_local _ _NATIVE_LIGHTING_NO_LUT
             #pragma multi_compile_local _ _NATIVE_TEV_2 _NATIVE_TEV_3
             #include "UnityCG.cginc"
@@ -85,6 +86,7 @@ Shader "LovePlus/Character Unlit Face Overlay"
             #define LOVEPLUS_DIAGNOSTICS 1
             #include "NativeLighting.cginc"
             #include "NativeVertexSkin.cginc"
+            #define LOVEPLUS_FACE_OVERLAY 1
             #include "NativeTev.cginc"
 
             struct AppData
@@ -137,9 +139,10 @@ Shader "LovePlus/Character Unlit Face Overlay"
             float4 frag(Varyings input) : SV_Target
             {
                 NativeCharacterClip(input.worldPosition);
+#if !defined(_NATIVE_ACTOR_UNCLIPPED)
                 UNITY_BRANCH
-                if (_LovePlusDiagnostic == 2)
-                discard;
+                if (_LovePlusDiagnostic == 2) discard;
+#endif
                 float4 primary = _FaceFragmentPrimary, secondary = _FaceFragmentSecondary;
                 NativeSkinLighting(input.nativeQuaternion, input.worldNormal, input.worldPosition, primary, secondary);
                 if (_NativeTevCount > 0)

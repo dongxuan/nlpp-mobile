@@ -86,7 +86,7 @@ Shader "LovePlus/Character Unlit Cutout"
             #pragma target 3.0
             #pragma multi_compile_fog
             #pragma multi_compile_local _ _NATIVE_HW_SAMPLER
-            #pragma multi_compile_local _ _NATIVE_NO_CLIP
+            #pragma multi_compile_local_fragment _ _NATIVE_NO_CLIP _NATIVE_ACTOR_UNCLIPPED _NATIVE_ACTOR_DETAIL _NATIVE_ACTOR_DETAIL_UNCLIPPED
             #pragma multi_compile_local _ _NATIVE_LIGHTING_NO_LUT
             #pragma multi_compile_local _ _NATIVE_TEV_2 _NATIVE_TEV_3
             #include "UnityCG.cginc"
@@ -207,6 +207,7 @@ Shader "LovePlus/Character Unlit Cutout"
                     return float4(input.color.rgb, input.color.a * edge * tail * (1 - saturate(_FadeAmount)));
                 }
                 NativeCharacterClip(input.worldPosition);
+#if !defined(_NATIVE_ACTOR_UNCLIPPED)
                 UNITY_BRANCH
                 if (_DiagnosticRole > 0 && _LovePlusDiagnostic == _DiagnosticRole)
                 {
@@ -215,6 +216,7 @@ Shader "LovePlus/Character Unlit Cutout"
                     NativeAlphaTest(plain.a, _Cutoff);
                     return plain;
                 }
+#endif
                 float4 primary = _FragmentPrimary, secondary = _FragmentSecondary;
                 UNITY_BRANCH
                 if (UseFastHair() && _LovePlusHairQuality == 2 && _LovePlusDiagnostic != 5)

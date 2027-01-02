@@ -67,6 +67,12 @@ namespace LovePlus.Models
 
         private void OnTransformChildrenChanged() => renderersDirty = true;
 
+        // RegisterRenderers invalidates a palette immediately, even if the
+        // assembler keeps the same mesh. Do not expose it until BindRenderer.
+        internal Transform[] BoundBones(SkinnedMeshRenderer renderer) =>
+            boundRenderers.Contains(renderer) && vertexSkins.TryGetValue(renderer, out var skin)
+                ? skin.BoundBones : null;
+
         private HashSet<SkinnedMeshRenderer> SkinRenderers()
         {
             if (!renderersDirty)

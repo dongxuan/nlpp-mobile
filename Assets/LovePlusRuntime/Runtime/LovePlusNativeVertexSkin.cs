@@ -157,6 +157,10 @@ namespace LovePlus.Models
         public int BoneCount => palette.Length;
         public bool IsBound => renderer != null && renderer.sharedMesh == expanded;
 
+        // In renderer (not compact lighting palette) order. Rebind replaces the
+        // entire snapshot, so its identity also identifies the binding.
+        internal Transform[] BoundBones => !disposed && IsBound ? bones : null;
+
         public LovePlusNativeVertexSkin(SkinnedMeshRenderer renderer)
         {
             var timing = LovePlusModelLoadTiming.Start();

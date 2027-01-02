@@ -94,6 +94,18 @@ namespace LovePlus.Models
             return renderer != null ? renderer.GetComponent<MeshFilter>()?.sharedMesh : null;
         }
 
+        // Camera overrides apply only to the visible color draw. Keep the
+        // original keyword set for the fallback pass and its depth companion.
+        private static string[] BaseKeywords(Material material)
+        {
+            var keys = material.shaderKeywords;
+            if (Array.IndexOf(keys, LovePlusCharacterMaterialVariant.Unclipped) < 0 &&
+                Array.IndexOf(keys, LovePlusCharacterMaterialVariant.Detail) < 0 &&
+                Array.IndexOf(keys, LovePlusCharacterMaterialVariant.Both) < 0) return keys;
+            return keys.Where(k => k != LovePlusCharacterMaterialVariant.Unclipped &&
+                k != LovePlusCharacterMaterialVariant.Detail && k != LovePlusCharacterMaterialVariant.Both).ToArray();
+        }
+
         public static Task<bool> PrepareAsync(IEnumerable<SkinnedMeshRenderer> renderers, CancellationToken token) =>
             PrepareAsync((IEnumerable<Renderer>)renderers, token);
 
@@ -115,11 +127,22 @@ namespace LovePlus.Models
                     token.ThrowIfCancellationRequested();
                     var shader = material == null ? null : material.shader;
                     if (shader == null || !shader.name.StartsWith("LovePlus/Character Unlit", StringComparison.Ordinal)) continue;
-                    var keywords = material.shaderKeywords.Concat(new[] { "FOG_LINEAR", "FOG_EXP", "FOG_EXP2" }
+                    var keywords = BaseKeywords(material).Concat(new[] { "FOG_LINEAR", "FOG_EXP", "FOG_EXP2" }
                         .Where(Shader.IsKeywordEnabled)).Distinct().OrderBy(value => value, StringComparer.Ordinal).ToArray();
                     var keySuffix = string.Join(";", keywords);
                     if (await WarmSingleShaderVariantAsync(shader, declaration, layout, keywords, keySuffix, token))
                         warmed = true;
+                    if (LovePlusCharacterMaterialVariant.Enabled && material != null)
+                    {
+                        var options = LovePlusCharacterMaterialVariant.Evaluate(material);
+                        var variant = LovePlusCharacterMaterialVariant.Keyword(options);
+                        if (variant != null)
+                        {
+                            var color = keywords.Append(variant).ToArray();
+                            if (await WarmSingleShaderVariantAsync(shader, declaration, layout, color,
+                                string.Join(";", color), token)) warmed = true;
+                        }
+                    }
                     if (TryResolveCompanionDepthShader(shader, out var depthShader) &&
                         await WarmSingleShaderVariantAsync(depthShader, declaration, layout, keywords, keySuffix, token))
                     {
@@ -174,7 +197,7 @@ namespace LovePlus.Models
                 {
                     var material = materials[submesh];
                     if (material == null || material.shader == null) continue;
-                    var keywords = material.shaderKeywords;
+                    var keywords = BaseKeywords(material);
                     var keywordKey = keywords != null && keywords.Length > 0
                         ? string.Join(";", keywords.OrderBy(value => value, StringComparer.Ordinal))
                         : string.Empty;

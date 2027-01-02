@@ -278,8 +278,8 @@ namespace LovePlus.Demo.Editor
                 renderer.sharedMaterials = new[] { faceOverlayMat, faceSkinMat, hairMat };
                 LovePlusNativeMaterialState.Configure(root, storyGirl: 1);
 
-                Need(faceOverlayMat.GetFloat("_LovePlusFastTev") == 0f,
-                    "face::material_3 must not have _LovePlusFastTev == 5.");
+                Need(faceOverlayMat.GetFloat("_LovePlusFastTev") == 16f,
+                    "face::material_3 must match the expression program, never the hair program.");
                 Need(hairMat.GetFloat("_LovePlusFastTev") == 5f,
                     "hair::material_0 expected to have _LovePlusFastTev == 5.");
 

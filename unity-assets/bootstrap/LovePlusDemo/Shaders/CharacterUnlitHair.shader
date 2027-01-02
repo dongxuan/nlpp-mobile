@@ -81,6 +81,7 @@ Shader "LovePlus/Character Unlit Hair"
             #pragma target 3.0
             #pragma multi_compile_fog
             #pragma multi_compile_local _ _NATIVE_HW_SAMPLER
+            #pragma multi_compile_local_fragment _ _NATIVE_ACTOR_UNCLIPPED
             #pragma multi_compile_local _ _NATIVE_LIGHTING_NO_LUT
             #pragma multi_compile_local _ _NATIVE_TEV_2 _NATIVE_TEV_3
             #include "UnityCG.cginc"

@@ -44,69 +44,77 @@ namespace LovePlus.Models
         private static Vector4 NativeColor(int[] bytes) =>
             new Vector4(bytes[0], bytes[1], bytes[2], bytes[3]) / 255f;
 
-        // Full stage descriptors, including source swizzles, scales and buffer flags.
-        // 1/2 are common character formulas, 3/4 are common environment formulas.
-        // The shader keeps the original path unless every field and the sampler count match.
-        private static readonly int[][][] FastTevPrograms =
+        // Formula IDs are shared with NativeTev.cginc. Match all 19 fields of every stage,
+        // including swizzles, scales and delayed buffer writes. Constants stay dynamic.
+        private static readonly (int id, bool environment, int textures, int[][] stages)[] FastTevPrograms =
         {
-            new[]
+            (1, false, 1, new[] // Lit texture
             {
                 new[] { 8, 0, 0, 1, 3, 2, 0, 0, 2, 0, 0, 0, 3, 3, 14, 0, 0, 0, 0 },
-            },
-            new[]
+            }),
+            (2, false, 1, new[] // Tinted clothing
             {
                 new[] { 1, 0, 0, 3, 1, 1, 0, 0, 2, 0, 0, 0, 14, 14, 14, 0, 0, 0, 0 },
                 new[] { 1, 0, 0, 15, 14, 14, 0, 0, 0, 0, 0, 0, 15, 1, 14, 0, 0, 0, 0 },
                 new[] { 2, 0, 0, 15, 2, 1, 0, 2, 0, 0, 0, 0, 15, 1, 14, 0, 0, 0, 0 },
-            },
-            new[]
+            }),
+            (3, true, 1, new[] // Tinted background
             {
                 new[] { 1, 0, 0, 1, 3, 14, 0, 0, 0, 1, 0, 0, 0, 3, 14, 0, 0, 0, 0 },
                 new[] { 1, 0, 0, 15, 14, 14, 0, 0, 0, 0, 0, 0, 15, 1, 14, 0, 0, 0, 0 },
-            },
-            new[]
+            }),
+            (4, true, 1, new[] // Background
             {
                 new[] { 1, 0, 0, 1, 3, 14, 0, 0, 0, 1, 0, 0, 0, 3, 14, 0, 0, 0, 0 },
-            },
+            }),
+            (5, false, 2, new[] // Hair with a specular map
+            {
+                new[] { 0, 2, 0, 3, 1, 14, 0, 0, 0, 0, 0, 0, 3, 3, 14, 0, 0, 0, 1 },
+                new[] { 1, 1, 0, 15, 14, 14, 0, 0, 0, 0, 0, 0, 15, 1, 14, 0, 0, 0, 1 },
+                new[] { 1, 0, 0, 15, 1, 14, 0, 0, 0, 0, 0, 0, 15, 1, 14, 0, 0, 0, 1 },
+                new[] { 8, 0, 0, 4, 2, 15, 0, 0, 0, 0, 0, 0, 15, 1, 14, 0, 0, 0, 0 },
+                new[] { 2, 0, 0, 15, 2, 14, 0, 2, 0, 0, 0, 0, 15, 1, 14, 0, 0, 0, 0 },
+            }),
+            (14, false, 1, new[] // Tint slot 2 after specular
+            {
+                new[] { 8, 0, 0, 1, 3, 2, 0, 0, 2, 0, 0, 0, 3, 3, 14, 0, 0, 0, 0 },
+                new[] { 1, 0, 0, 15, 14, 14, 0, 0, 0, 0, 0, 0, 15, 1, 14, 0, 0, 0, 2 },
+            }),
+            (15, false, 1, new[] // Tint slot 5 with vertex alpha
+            {
+                new[] { 1, 0, 0, 1, 3, 14, 0, 0, 0, 1, 0, 0, 0, 3, 14, 0, 0, 0, 0 },
+                new[] { 1, 0, 0, 15, 14, 14, 0, 0, 0, 0, 0, 0, 15, 1, 14, 0, 0, 0, 5 },
+            }),
+            (16, false, 2, new[] // Face detail over a delayed, scaled tint
+            {
+                new[] { 0, 2, 0, 3, 1, 1, 0, 0, 2, 0, 0, 0, 3, 14, 14, 0, 0, 0, 0 },
+                new[] { 1, 1, 0, 15, 14, 14, 0, 0, 0, 0, 0, 0, 15, 1, 14, 0, 0, 0, 1 },
+                new[] { 1, 0, 1, 4, 14, 14, 0, 0, 0, 0, 0, 0, 15, 1, 14, 0, 0, 0, 0 },
+                new[] { 4, 0, 0, 15, 13, 4, 0, 0, 2, 0, 0, 0, 15, 1, 14, 0, 0, 0, 0 },
+                new[] { 8, 0, 0, 15, 1, 2, 0, 0, 2, 0, 0, 0, 15, 1, 14, 0, 0, 0, 0 },
+            }),
+            (17, false, 1, new[] // Character modulation with vertex alpha (same stages as background 4)
+            {
+                new[] { 1, 0, 0, 1, 3, 14, 0, 0, 0, 1, 0, 0, 0, 3, 14, 0, 0, 0, 0 },
+            }),
         };
-
-        // Only this two-texture program uses constant 1 as the tint and TEX0 as coverage.
-        // ColorKind, accessories and other stage layouts must retain the original evaluator.
-        private static readonly int[][] HairStages =
-        {
-            new[] { 0, 2, 0, 3, 1, 14, 0, 0, 0, 0, 0, 0, 3, 3, 14, 0, 0, 0, 1 },
-            new[] { 1, 1, 0, 15, 14, 14, 0, 0, 0, 0, 0, 0, 15, 1, 14, 0, 0, 0, 1 },
-            new[] { 1, 0, 0, 15, 1, 14, 0, 0, 0, 0, 0, 0, 15, 1, 14, 0, 0, 0, 1 },
-            new[] { 8, 0, 0, 4, 2, 15, 0, 0, 0, 0, 0, 0, 15, 1, 14, 0, 0, 0, 0 },
-            new[] { 2, 0, 0, 15, 2, 14, 0, 2, 0, 0, 0, 0, 15, 1, 14, 0, 0, 0, 0 },
-        };
-
-        private static bool MatchesHair(ComplexProgram program)
-        {
-            if (program.textures.Length != 2 || program.stages.Length != HairStages.Length) return false;
-            for (int i = 0; i < HairStages.Length; i++)
-                if (!program.stages[i].SequenceEqual(HairStages[i])) return false;
-            return true;
-        }
 
         private static int MatchFastTev(ComplexProgram program, bool environment)
         {
-            if (!environment && MatchesHair(program)) return 5;
-            if (program.textures.Length != 1) return 0;
-            int first = environment ? 2 : 0;
-            for (int i = first; i < first + 2; i++)
+            foreach (var rule in FastTevPrograms)
             {
-                var rule = FastTevPrograms[i];
-                if (rule.Length != program.stages.Length) continue;
+                if (rule.environment != environment || rule.textures != program.textures.Length ||
+                    rule.stages.Length != program.stages.Length) continue;
                 int j = 0;
-                while (j < rule.Length && rule[j].SequenceEqual(program.stages[j])) j++;
-                if (j == rule.Length) return i + 1;
+                while (j < rule.stages.Length && rule.stages[j].SequenceEqual(program.stages[j])) j++;
+                if (j == rule.stages.Length) return rule.id;
             }
             return 0;
         }
 
         public static void ConfigureComplexProgram(Material material, string model, int slot)
         {
+            LovePlusCharacterMaterialVariant.Unbind(material);
             var slotKey = slot.ToString(CultureInfo.InvariantCulture);
             if (!Database.complex_programs.TryGetValue(model, out var slots) ||
                 !slots.TryGetValue(slotKey, out var program)) return;
@@ -121,8 +129,15 @@ namespace LovePlus.Models
                 material.SetFloat("_DiagnosticRole", role);
             }
             if (material.HasProperty("_LovePlusFastTev"))
-                material.SetFloat("_LovePlusFastTev", MatchFastTev(program,
-                    model.IndexOf("/bg", StringComparison.Ordinal) >= 0));
+            {
+                var environment = model.IndexOf("/bg", StringComparison.Ordinal) >= 0;
+                var formula = MatchFastTev(program, environment);
+                material.SetFloat("_LovePlusFastTev", formula);
+                if (!environment && !IsIndependentAccessoryModel(model) &&
+                    material.GetTag("LovePlusSourceModel", false) == model &&
+                    material.GetTag("LovePlusSourceMaterial", false) == slotKey)
+                    LovePlusCharacterMaterialVariant.Bind(material, formula, program.stages.Length, program.textures.Length);
+            }
             material.SetOverrideTag("LovePlusComplexModel", model);
             material.SetOverrideTag("LovePlusComplexSlot", slotKey);
         }
@@ -511,18 +526,8 @@ namespace LovePlus.Models
                     hideFlags = HideFlags.DontUnloadUnusedAsset
                 };
                 ownedTextures.Add(texture);
-                for (var index = 0; index < decoded.Count; index++)
-                {
-                    var pixels = decoded[index].GetPixels32();
-                    if (LovePlusOriginalTexture.TryHealLegacyLa8FaceColPixels(source.name, pixels))
-                        Debug.LogWarning($"LOVEPLUS_LEGACY_LA8_FACE_COL_HEALED: texture={source.name}, mip={index}");
-                    texture.SetPixels32(pixels, index);
-                }
-                // Keep the original mip texels; never regenerate them.
-                // Release duplicate CPU-side mip memory on mobile runtime builds while keeping
-                // textures readable in the Unity Editor for readback/diagnostic tests.
-                var makeNoLongerReadable = !Application.isEditor;
-                texture.Apply(false, makeNoLongerReadable);
+                // Retain original mip texels. Mobile can release its CPU copy after upload.
+                LovePlusOriginalTexture.Upload(texture, source.name, decoded, !Application.isEditor);
                 return texture;
             }
             finally

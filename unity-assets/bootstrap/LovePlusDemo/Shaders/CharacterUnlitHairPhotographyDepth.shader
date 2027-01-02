@@ -230,5 +230,7 @@ Shader "LovePlus/Character Unlit Hair Photography Depth"
         }
     }
 
-    Fallback "LovePlus/Character Unlit Cutout"
+    // Fallbacks also contribute local keywords. Keep actor color variants
+    // out of the depth pass, including its explicit native depth output.
+    Fallback "LovePlus/Character Unlit Cutout Photography Depth"
 }

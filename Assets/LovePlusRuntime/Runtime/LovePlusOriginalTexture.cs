@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using UnityEngine;
 
 namespace LovePlus.Models
@@ -56,14 +57,7 @@ namespace LovePlus.Models
                     wrapModeV = samplingSource.wrapModeV,
                     anisoLevel = samplingSource.anisoLevel
                 };
-                for (var index = 0; index < decoded.Count; index++)
-                {
-                    var pixels = decoded[index].GetPixels32();
-                    if (TryHealLegacyLa8FaceColPixels(name, pixels))
-                        Debug.LogWarning($"LOVEPLUS_LEGACY_LA8_FACE_COL_HEALED: texture={name}, mip={index}");
-                    result.SetPixels32(pixels, index);
-                }
-                result.Apply(false, false);
+                Upload(result, name, decoded, false);
                 return result;
             }
             catch
@@ -75,6 +69,48 @@ namespace LovePlus.Models
             {
                 foreach (var level in decoded) DestroyOwned(level);
             }
+        }
+
+        private sealed class UploadProof
+        {
+            public uint Version;
+        }
+
+        private static readonly ConditionalWeakTable<Texture2D, UploadProof> Opaque = new();
+        internal static bool IsOpaque(Texture2D texture) => texture != null &&
+            Opaque.TryGetValue(texture, out var proof) && texture.updateCount == proof.Version;
+
+        // Inspect the same bytes that go to SetPixels32, before mobile releases
+        // the CPU copy. No GPU readback or first-draw scan is needed.
+        internal static void Upload(Texture2D texture, string name, IReadOnlyList<Texture2D> levels, bool makeNoLongerReadable)
+        {
+            Opaque.Remove(texture);
+            bool opaque = texture.format == TextureFormat.RGBA32 && levels.Count > 0 && levels.Count == texture.mipmapCount;
+            int width = texture.width, height = texture.height;
+            for (int mip = 0; mip < levels.Count; mip++)
+            {
+                var level = levels[mip];
+                var pixels = level.GetPixels32();
+                if (TryHealLegacyLa8FaceColPixels(name, pixels))
+                    Debug.LogWarning($"LOVEPLUS_LEGACY_LA8_FACE_COL_HEALED: texture={name}, mip={mip}");
+                texture.SetPixels32(pixels, mip);
+                if (!opaque) continue;
+                if (level.width != width || level.height != height || pixels.Length != width * height)
+                {
+                    opaque = false;
+                    continue;
+                }
+                for (int i = 0; i < pixels.Length; i++)
+                {
+                    if (pixels[i].a == 255) continue;
+                    opaque = false;
+                    break;
+                }
+                width = Math.Max(1, width / 2);
+                height = Math.Max(1, height / 2);
+            }
+            texture.Apply(false, makeNoLongerReadable);
+            if (opaque) Opaque.Add(texture, new UploadProof { Version = texture.updateCount });
         }
 
         private static void DestroyOwned(UnityEngine.Object value)

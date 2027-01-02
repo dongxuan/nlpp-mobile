@@ -1,5 +1,12 @@
 #ifndef LOVEPLUS_NATIVE_RENDER_STATE
 #define LOVEPLUS_NATIVE_RENDER_STATE
+#if defined(_NATIVE_ACTOR_DETAIL_UNCLIPPED)
+    #define _NATIVE_ACTOR_DETAIL 1
+    #define _NATIVE_ACTOR_UNCLIPPED 1
+#endif
+#if defined(_NATIVE_ACTOR_UNCLIPPED)
+    #define _NATIVE_NO_CLIP 1
+#endif
 float _NativeAlphaTest, _NativeAlphaFunction, _NativeAlphaReference;
 float _NativeColorMask;
 float4 _NativeCharacterClipPlane, _NativeCharacterClipRange;

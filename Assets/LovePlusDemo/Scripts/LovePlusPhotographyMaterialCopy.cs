@@ -79,6 +79,8 @@ namespace LovePlus.Demo
         {
             if (source == null || result == null || variant == null) throw new ArgumentNullException();
             result.CopyPropertiesFromMaterial(source);
+            // The camera's temporary color variant must never suppress a depth discard.
+            LovePlus.Models.LovePlusCharacterMaterialVariant.ClearColorVariant(result);
             if (result.shader != variant) result.shader = variant;
             var scratch = scratchArrayValues ?? (scratchArrayValues = new List<Vector4>(16));
             for (var i = 0; i < ArrayIds.Length; i++)

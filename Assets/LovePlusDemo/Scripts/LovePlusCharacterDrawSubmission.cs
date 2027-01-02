@@ -27,6 +27,7 @@ namespace LovePlus.Demo
         private readonly Dictionary<Material, int> savedQueues = new Dictionary<Material, int>();
         private readonly Dictionary<Material, (Vector4 range, Vector4 plane)> savedClips =
             new Dictionary<Material, (Vector4, Vector4)>();
+        private readonly LovePlusCharacterClipScope actorClip = new();
         private Transform clipReference;
         private LovePlusNativeBoneMatrices clipMatrices;
         private Vector2? savedCameraRange;
@@ -159,6 +160,7 @@ namespace LovePlus.Demo
                     throw new InvalidDataException("Native registration instances do not match published character draws.");
             }
             Restore();
+            actorClip.Clear();
             owners = next;
             draws = prepared;
             lightingOrder = Array.Empty<int>();
@@ -296,6 +298,8 @@ namespace LovePlus.Demo
                     lightingOrder = order;
                     InvalidateRegularOutlineMaterialSync();
                 }
+                actorClip.Begin(current == camera && !suppressRegularOutline &&
+                    (context == null || !context.SpecialPhotographyProjection));
                 var sequence = 1;
                 SubmitSurfaceList(floorShadowSurfaces, current.cullingMask, ref sequence);
                 SubmitSurfaceList(sceneSurfaces, current.cullingMask, ref sequence);
@@ -310,6 +314,7 @@ namespace LovePlus.Demo
                     renderer.sortingLayerID = 0;
                     renderer.sortingOrder = sequence++;
                     var material = renderer.sharedMaterial;
+                    actorClip.Consider(material, renderer, clipRange, clipPlane);
                     if (!savedQueues.ContainsKey(material))
                     {
                         savedQueues.Add(material, material.renderQueue);
@@ -339,6 +344,7 @@ namespace LovePlus.Demo
                     current.AddCommandBuffer(CameraEvent.BeforeForwardAlpha, depthBoundary);
                     depthBoundaryAttached = true;
                     AttachRegularOutlineIfReady(current, order, characterDrawCount, clipRange, clipPlane);
+                    actorClip.Apply();
                 }
             }
             catch { Restore(); throw; }
@@ -362,6 +368,7 @@ namespace LovePlus.Demo
                     foreach (var material in renderer.sharedMaterials)
                     {
                         if (material == null) continue;
+                        actorClip.Exclude(material);
                         if (!savedQueues.ContainsKey(material)) savedQueues.Add(material, material.renderQueue);
                         material.renderQueue = (int)RenderQueue.Transparent;
                     }
@@ -422,6 +429,7 @@ namespace LovePlus.Demo
                         foreach (var material in renderer.sharedMaterials)
                         {
                             if (material == null) continue;
+                            actorClip.Exclude(material);
                             if (!savedQueues.ContainsKey(material))
                             {
                                 savedQueues.Add(material, material.renderQueue);
@@ -448,6 +456,7 @@ namespace LovePlus.Demo
 
         private void Restore()
         {
+            actorClip.Restore();
             var targetCamera = activeRenderCamera ?? camera;
             DetachRegularOutline(targetCamera);
             if (depthBoundaryAttached && targetCamera != null)
@@ -475,6 +484,7 @@ namespace LovePlus.Demo
         public void Clear()
         {
             Restore();
+            actorClip.Clear();
             owners = Array.Empty<LovePlusExternalModelCommandSession.DrawOwner>();
             draws = Array.Empty<Renderer[]>();
             LastOwnerOrder = Array.Empty<int>();

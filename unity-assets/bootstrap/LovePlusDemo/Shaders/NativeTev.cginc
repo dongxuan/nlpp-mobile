@@ -176,6 +176,42 @@ float4 EvaluateNativeTevCoordinates(float2 sourceUv0, float2 sourceUv1, float2 s
         return diagTex0 * primary;
     }
 #endif
+#if defined(_NATIVE_ACTOR_DETAIL)
+    // Only complete matches of the stage descriptors reach this variant.
+    // Keep the byte rounding and post-rounding scale at every stage boundary.
+    float4 t = NativeSampleOrHardware(_NativeTex0, NativeManmUv(sourceUv0, 0),
+        _NativeTextureSize0.xy, _NativeSampler0, _NativeSamplerBias0);
+#if !defined(LOVEPLUS_FACE_OVERLAY)
+    UNITY_BRANCH
+    if (_LovePlusFastTev != 16)
+    {
+        if (_LovePlusFastTev == 2)
+        {
+            float4 c = LovePlusRoundStage(float4(t.rgb * primary.rgb, constant0.a));
+            c = LovePlusRoundStage(float4(c.rgb * constant0.rgb, c.a));
+            return LovePlusRoundStage(float4(c.rgb + secondary.aaa, c.a));
+        }
+        bool specular = _LovePlusFastTev == 1 || _LovePlusFastTev == 14;
+        float alpha = specular ? t.a : vertex.a * t.a;
+        float3 rgb = primary.rgb * t.rgb + (specular ? secondary.aaa : (float3)0);
+        float4 lit = LovePlusRoundStage(float4(rgb, alpha));
+        if (_LovePlusFastTev == 1 || _LovePlusFastTev == 17) return lit;
+        float3 tint = specular ? _NativeTevConstants[2].rgb : _NativeTevConstants[5].rgb;
+        lit = saturate(lit * _NativeTevOperations[0].zzzw);
+        return LovePlusRoundStage(float4(lit.rgb * tint, lit.a));
+    }
+#endif
+    // Expression program 16 latches stage 1 before sampling the detail layer.
+    // Use its raw texture alpha to interpolate; output coverage still comes from TEXU 0.
+    float4 detail = NativeSampleOrHardware(_NativeTex1, NativeManmUv(sourceUv1, 1),
+        _NativeTextureSize1.xy, _NativeSampler1, _NativeSamplerBias1);
+    float4 c = saturate(LovePlusRoundStage(t) * _NativeTevOperations[0].zzzw);
+    c = saturate(LovePlusRoundStage(float4(c.rgb * constant1.rgb, c.a)) * _NativeTevOperations[1].zzzw);
+    float3 saved = c.rgb;
+    c = saturate(LovePlusRoundStage(float4(detail.rgb * constant0.rgb, c.a)) * _NativeTevOperations[2].zzzw);
+    c = saturate(LovePlusRoundStage(float4(c.rgb * detail.a + saved * (1 - detail.a), c.a)) * _NativeTevOperations[3].zzzw);
+    return LovePlusRoundStage(float4(c.rgb * primary.rgb + secondary.aaa, c.a));
+#else
     // Match the byte rounding after EACH stage. Constants may change with clothing.
     bool character = _LovePlusFastTev == 1 || _LovePlusFastTev == 2;
     bool environment = _LovePlusFastTev == 3 || _LovePlusFastTev == 4;
@@ -241,6 +277,7 @@ float4 EvaluateNativeTevCoordinates(float2 sourceUv0, float2 sourceUv1, float2 s
         result = EvaluateNativeTevSamples(tex0, tex1, tex2, vertex, primary, secondary, constant0, constant1);
     }
     return result;
+#endif
 }
 
 float4 EvaluateNativeTevConstants(float2 uv, float4 tex0, float4 vertex, float4 primary, float4 secondary,
